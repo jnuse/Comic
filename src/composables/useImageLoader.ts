@@ -81,7 +81,9 @@ export function useImageLoader() {
         }
 
         lastPreloadCenter.value = centerIndex;
-        const myGeneration = generation;
+        // 递增代际：使上一轮预加载循环立即失效，
+        // 避免旧循环用它自己的旧范围执行淘汰，踢掉刚加载的图片。
+        const myGeneration = ++generation;
 
         if (isDev) console.log(`[懒加载] 中心 ${centerIndex}, 范围 ${startIndex}-${endIndex}`);
 

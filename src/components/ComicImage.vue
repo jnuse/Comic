@@ -1,13 +1,11 @@
 <template>
-    <div ref="wrapperRef" class="image-wrapper" :class="sizeClass" :data-index="index" :style="wrapperStyle">
+    <div ref="wrapperRef" class="image-wrapper" :data-index="index" :style="wrapperStyle">
         <img
             v-if="imageSrc"
             :src="imageSrc"
             :alt="image.name"
             class="comic-image"
-            :class="sizeClass"
             decoding="async"
-            loading="lazy"
             @load="handleLoad"
             @error="handleError"
         />
@@ -39,35 +37,46 @@ const props = defineProps<{
     zoomMode: ZoomMode;
 }>();
 
+// 兜底比例（尺寸获取失败时使用），保证占位符与图片的盒子一致
+const FALLBACK_RATIO = '2 / 3';
+
 /**
- * 统一的占位尺寸：无论图片是否加载完成，wrapper 都保持同一宽高比，
- * 避免「占位用真实比例、加载后变成用户比例」导致的布局跳动。
- * fit-height / original 模式由图片自身尺寸决定高度，不锁定比例。
+ * wrapper 是该图片唯一的尺寸来源。
+ * 图片与占位符都绝对定位铺满 wrapper，因此两者尺寸永远相同，
+ * 加载完成 / 被淘汰都不会改变内容高度，滚动条不会跳动。
  */
 const wrapperStyle = computed<Record<string, any>>(() => {
-    if (props.zoomMode === 'fit-height' || props.zoomMode === 'original') {
-        return {};
+    const w = props.image.width;
+    const h = props.image.height;
+    const hasSize = !!(w && h);
+
+    switch (props.zoomMode) {
+        // 适应高度：高度固定为视口高，宽度由真实比例推出
+        case 'fit-height':
+            return {
+                height: '100vh',
+                maxWidth: '100%',
+                aspectRatio: hasSize ? `${w} / ${h}` : FALLBACK_RATIO,
+            };
+
+        // 原始尺寸：用真实像素尺寸作为盒子尺寸
+        case 'original':
+            return hasSize
+                ? { width: `${w}px`, height: `${h}px` }
+                : { width: '100%', aspectRatio: FALLBACK_RATIO };
+
+        // 适应宽度 / 自定义：宽度撑满容器，高度由比例决定
+        default: {
+            const preset = props.aspectRatioStyle?.aspectRatio;
+            if (typeof preset === 'string' && preset) {
+                return { width: '100%', aspectRatio: preset };
+            }
+            return {
+                width: '100%',
+                aspectRatio: hasSize ? `${w} / ${h}` : FALLBACK_RATIO,
+            };
+        }
     }
-
-    // 用户显式指定比例优先
-    const preset = props.aspectRatioStyle?.aspectRatio;
-    if (typeof preset === 'string' && preset) {
-        return { aspectRatio: preset };
-    }
-
-    // auto：用图片真实尺寸预留空间
-    if (props.image.width && props.image.height) {
-        return { aspectRatio: `${props.image.width} / ${props.image.height}` };
-    }
-
-    return {};
-});
-
-// fit-height / original 下不拉伸图片，保持自身尺寸
-const sizeClass = computed(() => {
-    if (props.zoomMode === 'fit-height') return 'is-fit-height';
-    if (props.zoomMode === 'original') return 'is-original';
-    return '';
 });
 
 const emit = defineEmits<{
@@ -93,68 +102,47 @@ function handleError() {
 </script>
 
 <style scoped>
+/* 盒子尺寸只由内联样式决定，这里不设置 width/height */
 .image-wrapper {
     position: relative;
-    width: 100%;
-    display: flex;
-    justify-content: center;
-    align-items: center;
+    margin: 0 auto;
+    flex: 0 0 auto;
     overflow: hidden;
+    display: block;
 }
 
-/* fit-height / original：宽度由图片自身决定，不能撑满父容器 */
-.image-wrapper.is-fit-height,
-.image-wrapper.is-original {
-    width: auto;
+/* 图片与占位符都铺满 wrapper，互不影响布局 */
+.comic-image,
+.image-placeholder {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
 }
 
 .comic-image {
-    width: 100%;
-    height: 100%;
     object-fit: contain;
     display: block;
 }
 
-/* fit-height：高度撑满视口，宽度自适应，不拉伸 */
-.comic-image.is-fit-height {
-    width: auto;
-    height: 100vh;
-    max-width: none;
-    max-height: none;
-    object-fit: contain;
-}
-
-/* original：按图片原始尺寸显示，允许超出 */
-.comic-image.is-original {
-    width: auto;
-    height: auto;
-    max-width: none;
-    max-height: none;
-}
-
 .image-placeholder {
-    width: 100%;
-    height: 100%;
-    min-height: 200px;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     background-color: var(--placeholder-bg);
     color: var(--text-muted);
-}
-
-/* auto 宽度下给占位符一个可用宽度，避免塔成 0 */
-.image-wrapper.is-fit-height .image-placeholder,
-.image-wrapper.is-original .image-placeholder {
-    width: 60vw;
-    min-width: 320px;
+    overflow: hidden;
 }
 
 .image-name {
     font-size: 12px;
     margin-top: 8px;
     opacity: 0.6;
+    max-width: 90%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .bookmark-indicator {
@@ -163,5 +151,6 @@ function handleError() {
     right: 10px;
     font-size: 24px;
     filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.3));
+    z-index: 1;
 }
 </style>

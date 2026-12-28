@@ -388,7 +388,8 @@ defineExpose({
     width: 100%;
     height: 100%;
     overflow-y: auto;
-    overflow-x: hidden;
+    /* original 模式下图片可能超宽，允许横向滚动而不是被裁切 */
+    overflow-x: auto;
     background-color: var(--viewer-bg);
 }
 
