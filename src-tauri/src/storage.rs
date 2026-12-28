@@ -81,7 +81,7 @@ pub struct Settings {
     #[serde(rename = "customAspectHeight", default = "default_aspect_height")]
     pub custom_aspect_height: u32,
     #[serde(rename = "readingMode", default = "default_reading_mode")]
-    pub reading_mode: String, // "original" | "manga" | "manhua" | "webtoon"
+    pub reading_mode: String, // "original" | "manga" | "manhua"
     #[serde(rename = "pageTurnMode", default = "default_page_turn_mode")]
     pub page_turn_mode: String, // "scroll" | "paged"
     #[serde(rename = "imagesPerPage", default = "default_images_per_page")]

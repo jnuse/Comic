@@ -34,11 +34,20 @@ export const useSettingsStore = defineStore("settings", () => {
   const isDark = computed(() => actualTheme.value === "dark");
 
   // 加载设置
+  // 校验阅读模式合法性（兼容旧数据中已废弃的取值，如 "webtoon"）
+  function normalizeReadingMode(value: unknown): ReadingMode {
+    return value === "manga" || value === "manhua" || value === "original"
+      ? value
+      : defaultSettings.readingMode;
+  }
+
   async function loadSettings() {
     isLoading.value = true;
     try {
       const data = await invoke<Settings>("cmd_get_settings");
       settings.value = { ...defaultSettings, ...data };
+      // 兜底：旧版本可能存了已移除的模式
+      settings.value.readingMode = normalizeReadingMode(settings.value.readingMode);
     } catch (e) {
       console.error("加载设置失败:", e);
       // 使用默认设置
@@ -107,7 +116,7 @@ export const useSettingsStore = defineStore("settings", () => {
     saveSettings();
   }
 
-  // 设置阅读模式（原始/日漫/国漫/韩漫）
+  // 设置阅读模式（原始/日漫/国漫）
   function setReadingMode(mode: ReadingMode) {
     settings.value.readingMode = mode;
     // 每页张数需为偶数且至少 2

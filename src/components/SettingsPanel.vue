@@ -159,7 +159,6 @@ const comicTypeOptions: { value: ReadingMode; label: string }[] = [
     { value: 'original', label: '原始' },
     { value: 'manga', label: '日漫' },
     { value: 'manhua', label: '国漫' },
-    { value: 'webtoon', label: '韩漫' },
 ];
 
 const gridRatioOptions: { value: GridRatio; label: string }[] = [
@@ -182,8 +181,6 @@ const comicTypeHint = computed(() => {
             return '日漫：从右到左、从上到下';
         case 'manhua':
             return '国漫：从左到右、从上到下';
-        case 'webtoon':
-            return '韩漫：仅从上到下（长条滚动）';
         default:
             return '原始模式：不做方向与分页处理';
     }

@@ -79,8 +79,7 @@ export type ReaderMode = "embedded" | "fullscreen";
 // original: 原始模式（无方向偏好）
 // manga:    日漫，从右到左、从上到下
 // manhua:   国漫，从左到右、从上到下
-// webtoon:  韩漫，仅从上到下
-export type ReadingMode = "original" | "manga" | "manhua" | "webtoon";
+export type ReadingMode = "original" | "manga" | "manhua";
 
 // 翻页方式
 // scroll: 瀑布流（连续纵向滚动）

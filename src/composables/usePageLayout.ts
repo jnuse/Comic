@@ -11,7 +11,6 @@ import type { ImageInfo, ReadingMode, PageTurnMode } from '../types';
  * - original（原始）：1 张一组，无方向偏好
  * - manga（日漫）：从右到左、从上到下，支持网格
  * - manhua（国漫）：从左到右、从上到下，支持网格
- * - webtoon（韩漫）：只有从上到下，1 张一组
  */
 export function usePageLayout(params: {
     images: () => ImageInfo[];
