@@ -6,8 +6,25 @@
         :data-page-index="pageIndex"
         :data-index="anchorIndex"
     >
+        <!-- 单图独占一页：直接居中，不参与网格 -->
+        <template v-if="isGrid && isSingleImage">
+            <div class="single-centered">
+                <ComicImage
+                    :image="images[pageImages[0]]"
+                    :index="pageImages[0]"
+                    :total-images="images.length"
+                    :image-src="loadedImages[pageImages[0]]"
+                    :is-bookmarked="bookmarked[pageImages[0]] === true"
+                    :aspect-ratio-style="aspectRatioStyle"
+                    :zoom-mode="zoomMode"
+                    @load="$emit('image-load', pageImages[0])"
+                    @error="$emit('image-error', pageImages[0])"
+                />
+            </div>
+        </template>
+
         <!-- 网格模式：按行组织，行内两格按图片比例分配宽度，向中线聚拢 -->
-        <template v-if="isGrid">
+        <template v-else-if="isGrid">
             <div
                 v-for="(row, rowIndex) in rows"
                 :key="rowIndex"
@@ -15,13 +32,15 @@
                 :style="row.style"
             >
                 <div
-                    v-for="cell in row.cells"
-                    :key="cell.imageIndex"
+                    v-for="(cell, cellIndex) in row.cells"
+                    :key="cellIndex"
                     class="page-cell"
                     :style="cell.style"
-                    :data-image-index="cell.imageIndex"
                 >
+                    <!-- 占位格：补齐奇数，保持网格节奏 -->
+                    <div v-if="cell.imageIndex === null" class="grid-pad"></div>
                     <ComicImage
+                        v-else
                         :image="images[cell.imageIndex]"
                         :index="cell.imageIndex"
                         :total-images="images.length"
@@ -93,6 +112,9 @@ defineEmits<{
 // 该页/该组用于滚动定位的锚点图片索引（IntersectionObserver 依赖 data-index）
 const anchorIndex = computed(() => props.pageImages[0] ?? 0);
 
+// 网格模式下整页只有 1 张图：直接居中显示
+const isSingleImage = computed(() => props.isGrid && props.pageImages.length === 1);
+
 // 取图片真实宽高比（无尺寸信息时用兜底）
 function ratioOf(imageIndex: number): number {
     const img = props.images[imageIndex];
@@ -112,12 +134,21 @@ function presetRatio(): number | null {
  * 行内两格用同一高度（由较宽的图片决定），宽度按各自比例分配，
  * 因此两列内容在中线紧贴，而不是各自在等宽格子里居中留白。
  */
+type RowCell = { imageIndex: number | null; style: Record<string, any> };
+
 const rows = computed(() => {
     if (!props.isGrid) return [];
 
     const fixed = presetRatio();
     const total = props.pageImages.length;
-    const result: { style: Record<string, any>; cells: { imageIndex: number; style: Record<string, any> }[] }[] = [];
+
+    /*
+     * 单张直接居中铺满（不参与网格），由模板特殊处理
+     * 奇数张（>=3）时补一个占位格凑成偶数，避免最后一张独占整行导致尺寸暴增
+     */
+    if (total === 1) return [];
+
+    const result: { style: Record<string, any>; cells: RowCell[] }[] = [];
 
     for (let i = 0; i < total; i += 2) {
         const leftIndex = props.pageImages[i];
@@ -126,14 +157,23 @@ const rows = computed(() => {
         const leftRatio = fixed ?? ratioOf(leftIndex);
         const rightRatio = rightIndex !== undefined ? (fixed ?? ratioOf(rightIndex)) : leftRatio;
 
-        // 单张占满整行：行比例即该图比例
+        /*
+         * 末页只剩 1 张（奇数）：补一个占位格凑成偶数，
+         * 保持与其它行一致的格子宽度，不让单张拉满整行。
+         * 占位格与相邻图等高，因此行高仍由两者比例之和决定。
+         */
         if (rightIndex === undefined) {
+            const sum = leftRatio + rightRatio;
             result.push({
-                style: { aspectRatio: `${leftRatio}` },
+                style: { aspectRatio: `${sum}` },
                 cells: [
                     {
                         imageIndex: leftIndex,
-                        style: { flex: '1 1 100%' },
+                        style: { flex: `0 0 ${(leftRatio / sum) * 100}%` },
+                    },
+                    {
+                        imageIndex: null, // 占位格子
+                        style: { flex: `0 0 ${(rightRatio / sum) * 100}%` },
                     },
                 ],
             });
@@ -201,6 +241,25 @@ const pageStyle = computed<Record<string, any>>(() => {
     width: 100%;
     min-width: 0;
     gap: 0;
+}
+
+/* 单图独占一页：水平居中 */
+.single-centered {
+    width: 100%;
+    display: flex;
+    justify-content: center;
+}
+
+.comic-page.is-paged .single-centered {
+    height: 100%;
+    align-items: safe center;
+}
+
+/* 占位格：补齐奇数，视觉上留空 */
+.grid-pad {
+    width: 100%;
+    height: 100%;
+    background: transparent;
 }
 
 /* 日漫：从右到左 */
