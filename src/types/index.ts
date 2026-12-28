@@ -111,7 +111,8 @@ export interface Settings {
   theme: Theme;
   zoomMode: ZoomMode;
   customZoom: number;
-  preloadCount: number;
+  /** 预加载页数：当前页前后各预加载多少「页」 */
+  preloadPages: number;
   readerMode: ReaderMode;
   aspectRatio: AspectRatio;
   customAspectWidth: number;
@@ -141,7 +142,7 @@ export const defaultSettings: Settings = {
   theme: "system",
   zoomMode: "fit-width",
   customZoom: 100,
-  preloadCount: 3,
+  preloadPages: 3,
   readerMode: "embedded",
   aspectRatio: "auto",
   customAspectWidth: 3,

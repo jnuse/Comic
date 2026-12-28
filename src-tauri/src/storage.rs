@@ -70,8 +70,9 @@ pub struct Settings {
     pub zoom_mode: String, // "fit-width" | "fit-height" | "original" | "custom"
     #[serde(rename = "customZoom")]
     pub custom_zoom: f64,
-    #[serde(rename = "preloadCount")]
-    pub preload_count: u32,
+    // 兼容旧字段名 preloadCount
+    #[serde(rename = "preloadPages", alias = "preloadCount", default = "default_preload_pages")]
+    pub preload_pages: u32,
     #[serde(rename = "readerMode", default = "default_reader_mode")]
     pub reader_mode: String, // "embedded" | "fullscreen"
     #[serde(rename = "aspectRatio", default = "default_aspect_ratio")]
@@ -88,6 +89,10 @@ pub struct Settings {
     pub images_per_page: u32, // 偶数，>= 2
     #[serde(rename = "gridRatio", default = "default_grid_ratio")]
     pub grid_ratio: String, // "auto" | "3:4" | "9:16" | "1:1" | "4:3" | "16:9"
+}
+
+fn default_preload_pages() -> u32 {
+    3
 }
 
 fn default_reading_mode() -> String {
@@ -128,7 +133,7 @@ impl Default for Settings {
             theme: "system".to_string(),
             zoom_mode: "fit-width".to_string(),
             custom_zoom: 100.0,
-            preload_count: 3,
+            preload_pages: 3,
             reader_mode: "embedded".to_string(),
             aspect_ratio: "auto".to_string(),
             custom_aspect_width: 3,

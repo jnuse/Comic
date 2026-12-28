@@ -64,7 +64,6 @@ export function useImageLoader() {
     // 按「中心优先、上下交替」的顺序预加载范围
     /**
      * @param centerIndex 预加载中心图片索引
-     * @param preloadCount 上下各预加载多少张
      * @param totalImages 总图片数
      * @param force 强制重新执行
      * @param protect 必须保留的图片索引（如整页网格包含的所有图），不会被淘汰
@@ -72,12 +71,12 @@ export function useImageLoader() {
     /**
      * 按「页」预加载。
      *
-     * 单图模式下 preloadCount 张图片就是 preloadCount 页，语义天然一致；
+     * 单图模式下"一页一张图"，按页与按图片天然等价；
      * 但网格 / 翻页模式下一页可能包含 N 张图，若仍按图片数计算，
-     * preloadCount=3 在 4 张/页时连下一页都覆盖不到。
+     * 若按图片数计算，4 张/页时想覆盖下一页需要 4 倍的数量。
      *
      * 因此这里接收"要保留/预加载的页（图片索引）"，由调用方按页组装：
-     * - keep: 必须保留的图片（当前页 + 前后各 preloadCount 页）
+     * - keep: 必须保留的图片（当前页 + 前后各 N 页展平后的全部图片）
      * - center: 当前页首图，用于决定加载优先级
      */
     async function preloadPages(

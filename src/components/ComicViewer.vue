@@ -131,7 +131,8 @@ const props = defineProps<{
     comicName: string;
     zoomMode: ZoomMode;
     customZoom: number;
-    preloadCount: number;
+    /** 预加载页数：当前页前后各预加载多少页 */
+    preloadPages: number;
     aspectRatio: AspectRatio;
     customAspectWidth: number;
     customAspectHeight: number;
@@ -255,11 +256,11 @@ async function waitFirstImage(totalImages: number) {
  *
  * 单图模式下一页就是一张图，与原来按图片数计算等价；
  * 网格 / 翻页模式下一页含 N 张图，必须整页保留，
- * 否则 preloadCount=3 在 4 张/页时连下一页都覆盖不到。
+ * 否则 3 页的设定在 4 张/页时连下一页都覆盖不到。
  */
 function collectKeepPages(centerPage: number): number[] {
     const pages = layout.pages.value;
-    const count = props.preloadCount;
+    const count = props.preloadPages;
     const from = Math.max(0, centerPage - count);
     const to = Math.min(pages.length - 1, centerPage + count);
 
@@ -471,7 +472,7 @@ function goToPage(page: number) {
     const firstImage = pageImages[0] ?? 0;
 
     emit('image-change', firstImage);
-    // 预加载目标页前后各 preloadCount 页，当前页所有图片都在保留集内
+    // 预加载目标页前后各 preloadPages 页，当前页所有图片都在保留集内
     imageLoader.preloadPages(collectKeepPages(target), firstImage, props.images.length, true);
 
     // 切页后回到页首（长图页滚动过之后尤其需要）

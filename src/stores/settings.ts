@@ -99,8 +99,9 @@ export const useSettingsStore = defineStore("settings", () => {
   }
 
   // 设置预加载数量
-  function setPreloadCount(count: number) {
-    settings.value.preloadCount = Math.max(0, Math.min(50, count));
+  // 设置预加载页数（0~10 页，按页计算，而非图片张数）
+  function setPreloadPages(pages: number) {
+    settings.value.preloadPages = Math.max(0, Math.min(10, Math.round(pages)));
     saveSettings();
   }
 
@@ -179,7 +180,7 @@ export const useSettingsStore = defineStore("settings", () => {
     setTheme,
     setZoomMode,
     setCustomZoom,
-    setPreloadCount,
+    setPreloadPages,
     setReaderMode,
     setAspectRatio,
     setCustomAspectRatio,

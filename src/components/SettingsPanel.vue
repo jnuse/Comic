@@ -123,15 +123,15 @@
                 </div>
             </div>
 
-            <!-- 预加载数量 -->
+            <!-- 预加载页数 -->
             <div class="setting-group">
-                <label class="setting-label">预加载图片数量</label>
+                <label class="setting-label">预加载页数</label>
                 <div class="slider-group">
-                    <input type="range" min="0" max="50" :value="settings.preloadCount" @input="handlePreloadChange"
-                        class="preload-slider" />
-                    <span class="preload-value">{{ settings.preloadCount }}</span>
+                    <input type="range" min="0" max="10" step="1" :value="settings.preloadPages"
+                        @input="handlePreloadChange" class="preload-slider" />
+                    <span class="preload-value">{{ settings.preloadPages }} 页</span>
                 </div>
-                <p class="setting-hint">向上向下各预加载 N 张图片（共 2N+1 张）</p>
+                <p class="setting-hint">{{ preloadHint }}</p>
             </div>
         </div>
     </div>
@@ -186,6 +186,20 @@ const comicTypeHint = computed(() => {
     }
 });
 
+// 预加载提示：按页计算，并给出当前模式下的实际图片张数
+const preloadHint = computed(() => {
+    const pages = settings.value.preloadPages;
+    if (pages === 0) return '不预加载，翻页时按需加载';
+
+    const supportsGrid =
+        settings.value.readingMode === 'manga' || settings.value.readingMode === 'manhua';
+    const perPage = supportsGrid ? settings.value.imagesPerPage : 1;
+    const images = (pages * 2 + 1) * perPage;
+
+    const unit = perPage > 1 ? `最多 ${images} 张图片（每页 ${perPage} 张）` : `共 ${images} 张图片`;
+    return `当前页前后各预加载 ${pages} 页，${unit}`;
+});
+
 const pageTurnHint = computed(() =>
     settings.value.pageTurnMode === 'paged'
         ? '整页切换，可用方向键翻页'
@@ -231,7 +245,7 @@ function handleZoomChange(event: Event) {
 
 function handlePreloadChange(event: Event) {
     const target = event.target as HTMLInputElement;
-    settingsStore.setPreloadCount(Number(target.value));
+    settingsStore.setPreloadPages(Number(target.value));
 }
 
 function handleCustomAspectWidthChange(event: Event) {
