@@ -337,16 +337,6 @@ pub fn get_bookmarks(app: &AppHandle, cache: &AppDataCache) -> Result<Vec<Bookma
     Ok(data.bookmarks)
 }
 
-/// 获取漫画的书签
-pub fn get_comic_bookmarks(app: &AppHandle, cache: &AppDataCache, comic_path: &str) -> Result<Vec<Bookmark>, String> {
-    let data = load_app_data(app, cache)?;
-    Ok(data
-        .bookmarks
-        .into_iter()
-        .filter(|b| b.comic_path == comic_path)
-        .collect())
-}
-
 /// 保存设置
 pub fn save_settings(app: &AppHandle, cache: &AppDataCache, settings: Settings) -> Result<(), String> {
     let mut data = load_app_data(app, cache)?;
