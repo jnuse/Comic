@@ -97,7 +97,12 @@ function confirmPageJump() {
     
     const targetPage = Math.max(1, Math.min(props.totalPages, editPageNumber.value || 1));
     isEditingPage.value = false;
-    
+
+    // 主动让出焦点：否则 input 卸载后焦点丢失到 body 之前，
+    // 方向键会继续被输入框相关逻辑吞掉，表现为"按上下键没反应"
+    pageInputRef.value?.blur();
+    (document.activeElement as HTMLElement | null)?.blur?.();
+
     if (targetPage !== props.currentPage + 1) {
         emit('jump-to-page', targetPage - 1);
     }
@@ -105,6 +110,8 @@ function confirmPageJump() {
 
 function cancelEditPage() {
     isEditingPage.value = false;
+    pageInputRef.value?.blur();
+    (document.activeElement as HTMLElement | null)?.blur?.();
 }
 </script>
 

@@ -337,12 +337,31 @@ const aspectRatioStyle = computed(() => {
 // - 瀑布流：就是滚动到的那张图
 // - 翻页：当前页的首图
 // 当前页索引（0-based）
+/*
+ * 瀑布流下用"同步锚点"记录当前页：
+ * currentImageIndex 由 IntersectionObserver 异步更新，快速连按方向键时
+ * 它还是旧值，会导致连按多次只前进一页。因此跳转后立即写入 anchor，
+ * 待滚动稳定（IO 回填新值）后再放开锚点。
+ */
+const pageAnchor = ref<number | null>(null);
+
 const currentIndex = computed(() => {
     if (!isScrollMode.value) return currentPage.value;
-    // 瀑布流：把滚动到的图片索引换算成所在页（网格块）
+    if (pageAnchor.value !== null) return pageAnchor.value;
     const raw = scrollManager.currentImageIndex.value;
     return layout.imageToPage.value[raw] ?? 0;
 });
+
+// 写入锚点，并在短暂延时后释放，交还给真实滚动位置
+let anchorTimer: number | null = null;
+function setPageAnchor(pageIndex: number) {
+    pageAnchor.value = pageIndex;
+    if (anchorTimer !== null) clearTimeout(anchorTimer);
+    anchorTimer = window.setTimeout(() => {
+        anchorTimer = null;
+        pageAnchor.value = null;
+    }, 400);
+}
 
 // 总页数：pages 在两种翻页方式下定义一致（都是网格块），可直接用作页码上限
 const totalUnits = computed(() => layout.pageCount.value);
@@ -376,14 +395,13 @@ function handlePrevPage() {
         goToPage(currentPage.value - 1);
         return;
     }
-    // 瀑布流：有网格时按整个网格块翻，否则按单图翻
-    if (layout.effectivePerPage.value > 1) {
-        scrollToGroup(groupOfImage(scrollManager.currentImageIndex.value) - 1);
-        return;
-    }
-    scrollManager.goToPrevPage(() => {
-        triggerLazyLoad();
-    });
+    /*
+     * 瀑布流统一按"页"翻：
+     * 原先单图模式走 scrollManager.goToNextPage，它依赖 imageRefs 查找 DOM，
+     * 但虚拟滚动下远处页面并未渲染，找不到元素就直接返回（表现为按键无反应）。
+     * 这里统一用 currentIndex（页索引）±1，交给 scrollToGroup 按预计算偏移跳转。
+     */
+    scrollToGroup(currentIndex.value - 1);
 }
 
 function handleNextPage() {
@@ -391,13 +409,7 @@ function handleNextPage() {
         goToPage(currentPage.value + 1);
         return;
     }
-    if (layout.effectivePerPage.value > 1) {
-        scrollToGroup(groupOfImage(scrollManager.currentImageIndex.value) + 1);
-        return;
-    }
-    scrollManager.goToNextPage(props.images.length, () => {
-        triggerLazyLoad();
-    });
+    scrollToGroup(currentIndex.value + 1);
 }
 
 // 瀑布流下滚动到指定网格块
@@ -407,12 +419,13 @@ function scrollToGroup(groupIndex: number) {
     const firstImage = layout.groups.value[target]?.[0];
     if (firstImage === undefined) return;
 
+    // 立即写入锚点：保证连续按键时每次都基于最新的目标页前进/后退
+    setPageAnchor(target);
+
     if (useVirtual.value) {
         // 虚拟滚动：目标组可能未渲染，直接用预计算偏移跳转
         virtual.scrollToGroup(target);
-        // 跳转后需要让 scrollManager 重新判定当前页
         requestAnimationFrame(() => {
-            scrollManager.updateCurrentImageIndex();
             triggerLazyLoad();
         });
         return;
@@ -442,6 +455,7 @@ async function handleJumpToPage(pageIndex: number) {
         return;
     }
     // 瀑布流：滚动到该页（网格块）
+    setPageAnchor(pageIndex);
     if (useVirtual.value) {
         virtual.scrollToGroup(pageIndex);
         requestAnimationFrame(() => triggerLazyLoad());
@@ -537,7 +551,12 @@ async function restoreProgress() {
 
 // 键盘事件
 function handleKeyDown(event: KeyboardEvent) {
+    // 正在输入框内编辑时交给输入框处理
     if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) {
+        return;
+    }
+    // 其他带修饰键的组合不拦截（如 Ctrl+滚轮/快捷键）
+    if (event.ctrlKey || event.metaKey || event.altKey) {
         return;
     }
 
@@ -646,6 +665,10 @@ onUnmounted(() => {
     }
     containerRo?.disconnect();
     containerRo = null;
+    if (anchorTimer !== null) {
+        clearTimeout(anchorTimer);
+        anchorTimer = null;
+    }
     if (idleCheckId !== null) {
         clearTimeout(idleCheckId);
         idleCheckId = null;
