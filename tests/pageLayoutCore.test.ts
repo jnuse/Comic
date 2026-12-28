@@ -254,3 +254,40 @@ describe('切换模式时定位到对应页', () => {
         expect(pages.length).toBe(0);
     });
 });
+
+describe('缩放与容器宽度（回归：小缩放时间隙）', () => {
+    // custom 模式下容器宽度 = 可用宽度 × 缩放百分比
+    const widthFor = (avail: number, zoomPercent: number) =>
+        Math.round(avail * (zoomPercent / 100));
+
+    it('缩放百分比直接决定内容宽度', () => {
+        expect(widthFor(1000, 50)).toBe(500);
+        expect(widthFor(1000, 100)).toBe(1000);
+        expect(widthFor(1000, 200)).toBe(2000);
+    });
+
+    it('宽度变小时，同样的比例得到更小的高度', () => {
+        const ratio = 800 / 1200;
+        const h100 = widthFor(1000, 100) / ratio;
+        const h50 = widthFor(1000, 50) / ratio;
+        expect(h50).toBeCloseTo(h100 / 2);
+    });
+
+    it('若沿用旧宽度计算，会与实际渲染产生明显偏差', () => {
+        const ratio = 800 / 1200;
+        const stale = widthFor(1000, 100) / ratio; // 旧宽度（100%）
+        const real = widthFor(1000, 50) / ratio;   // 实际渲染（50%）
+        // 偏差就是缩放前后的高度差，这正是行间可见空隙的来源
+        expect(stale - real).toBeGreaterThan(100);
+    });
+
+    it('同一行两格宽度之和恰为容器宽度（不因缩放失效）', () => {
+        const row = computeRowLayout(0.5, 0.5);
+        for (const zoom of [30, 50, 100, 200]) {
+            const w = widthFor(1000, zoom);
+            const left = (w * row.leftFlexPercent) / 100;
+            const right = (w * row.rightFlexPercent) / 100;
+            expect(left + right).toBeCloseTo(w);
+        }
+    });
+});

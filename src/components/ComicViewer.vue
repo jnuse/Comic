@@ -285,11 +285,26 @@ watch(
         if (scrollManager.isZooming.value) return;
         scrollManager.isZooming.value = true;
 
-        const targetIndex = scrollManager.currentImageIndex.value;
+        /*
+         * 缩放会改变容器实际宽度（custom 模式按百分比），
+         * 必须重新测量，否则虚拟滚动仍按旧宽度计算高度，
+         * 与实际渲染不一致 -> 行间出现空隙。
+         */
+        const anchorPage = currentIndex.value;
+        await nextTick();
+        measureContainer();
+        virtual.measureViewport();
         await nextTick();
 
-        // 缩放后保持当前页在视口顶部
-        scrollManager.scrollToImageInstant(targetIndex);
+        if (isScrollMode.value) {
+            // 缩放后保持在同一页
+            if (useVirtual.value) {
+                virtual.scrollToGroup(anchorPage);
+            } else {
+                const firstImage = layout.pages.value[anchorPage]?.[0];
+                if (firstImage !== undefined) scrollManager.scrollToImageInstant(firstImage);
+            }
+        }
 
         setTimeout(() => {
             scrollManager.isZooming.value = false;

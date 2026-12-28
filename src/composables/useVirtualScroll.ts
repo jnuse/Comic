@@ -159,15 +159,20 @@ export function useVirtualScroll(params: {
     });
 
     // 按组索引取定位样式
+    /**
+     * 只负责定位，不设固定高度。
+     *
+     * 如果强制 height，预计算的任何微小误差都会变成可见留白
+     * （例如缩放变化后宽度基准短暂不同步）。
+     * 让内容按自身 aspect-ratio 撑开，配合微量误差也不影响观感。
+     */
     function groupStyle(groupIndex: number): Record<string, string> {
         const offsets = groupOffsets.value;
-        const heights = groupHeights.value;
         return {
             position: 'absolute',
             top: `${offsets[groupIndex] ?? 0}px`,
             left: '0',
             width: '100%',
-            height: `${heights[groupIndex] ?? 0}px`,
         };
     }
 
