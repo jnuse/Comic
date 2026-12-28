@@ -1,5 +1,11 @@
 <template>
-    <div ref="wrapperRef" class="image-wrapper" :data-index="index" :style="wrapperStyle">
+    <div
+        ref="wrapperRef"
+        class="image-wrapper"
+        :class="{ 'is-fill': fill }"
+        :data-index="index"
+        :style="wrapperStyle"
+    >
         <img
             v-if="imageSrc"
             :src="imageSrc"
@@ -35,6 +41,10 @@ const props = defineProps<{
     isBookmarked: boolean;
     aspectRatioStyle: Record<string, any>;
     zoomMode: ZoomMode;
+    /** 填充模式：尺寸完全由外部容器决定（网格 / 翻页视图使用） */
+    fill?: boolean;
+    /** 网格中的格子位置，仅用于占位符样式 */
+    slotPosition?: string;
 }>();
 
 // 兜底比例（尺寸获取失败时使用），保证占位符与图片的盒子一致
@@ -44,8 +54,11 @@ const FALLBACK_RATIO = '2 / 3';
  * wrapper 是该图片唯一的尺寸来源。
  * 图片与占位符都绝对定位铺满 wrapper，因此两者尺寸永远相同，
  * 加载完成 / 被淘汰都不会改变内容高度，滚动条不会跳动。
+ * fill 模式下全交给外部容器决定尺寸。
  */
 const wrapperStyle = computed<Record<string, any>>(() => {
+    if (props.fill) return {};
+
     const w = props.image.width;
     const h = props.image.height;
     const hasSize = !!(w && h);
@@ -109,6 +122,13 @@ function handleError() {
     flex: 0 0 auto;
     overflow: hidden;
     display: block;
+}
+
+/* 填充模式：尺寸完全由外部容器（网格单元格 / 翻页视图）决定 */
+.image-wrapper.is-fill {
+    width: 100%;
+    height: 100%;
+    margin: 0;
 }
 
 /* 图片与占位符都铺满 wrapper，互不影响布局 */

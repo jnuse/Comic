@@ -80,6 +80,24 @@ pub struct Settings {
     pub custom_aspect_width: u32,
     #[serde(rename = "customAspectHeight", default = "default_aspect_height")]
     pub custom_aspect_height: u32,
+    #[serde(rename = "readingMode", default = "default_reading_mode")]
+    pub reading_mode: String, // "original" | "manga" | "manhua" | "webtoon"
+    #[serde(rename = "pageTurnMode", default = "default_page_turn_mode")]
+    pub page_turn_mode: String, // "scroll" | "paged"
+    #[serde(rename = "imagesPerPage", default = "default_images_per_page")]
+    pub images_per_page: u32, // 偶数，>= 2
+}
+
+fn default_reading_mode() -> String {
+    "original".to_string()
+}
+
+fn default_page_turn_mode() -> String {
+    "scroll".to_string()
+}
+
+fn default_images_per_page() -> u32 {
+    2
 }
 
 fn default_reader_mode() -> String {
@@ -109,6 +127,9 @@ impl Default for Settings {
             aspect_ratio: "auto".to_string(),
             custom_aspect_width: 3,
             custom_aspect_height: 4,
+            reading_mode: "original".to_string(),
+            page_turn_mode: "scroll".to_string(),
+            images_per_page: 2,
         }
     }
 }

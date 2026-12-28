@@ -75,6 +75,18 @@ export type ZoomMode = "fit-width" | "fit-height" | "original" | "custom";
 // 阅读器显示模式
 export type ReaderMode = "embedded" | "fullscreen";
 
+// 阅读模式（决定阅读方向与分栏）
+// original: 原始模式（无方向偏好）
+// manga:    日漫，从右到左、从上到下
+// manhua:   国漫，从左到右、从上到下
+// webtoon:  韩漫，仅从上到下
+export type ReadingMode = "original" | "manga" | "manhua" | "webtoon";
+
+// 翻页方式
+// scroll: 瀑布流（连续纵向滚动）
+// paged:  翻页（整页切换）
+export type PageTurnMode = "scroll" | "paged";
+
 // 图片比例预设
 export type AspectRatio =
   | "auto"
@@ -95,6 +107,9 @@ export interface Settings {
   aspectRatio: AspectRatio;
   customAspectWidth: number;
   customAspectHeight: number;
+  readingMode: ReadingMode;
+  pageTurnMode: PageTurnMode;
+  imagesPerPage: number;
 }
 
 // 打开的目录
@@ -121,4 +136,7 @@ export const defaultSettings: Settings = {
   aspectRatio: "auto",
   customAspectWidth: 3,
   customAspectHeight: 4,
+  readingMode: "original",
+  pageTurnMode: "scroll",
+  imagesPerPage: 2,
 };

@@ -31,6 +31,44 @@
                 <p class="setting-hint">嵌入模式：保留文件树以便快速切换漫画</p>
             </div>
 
+            <!-- 漫画类型 / 阅读方向 -->
+            <div class="setting-group">
+                <label class="setting-label">漫画类型</label>
+                <div class="setting-options">
+                    <button v-for="option in comicTypeOptions" :key="option.value" class="option-btn"
+                        :class="{ active: settings.readingMode === option.value }"
+                        @click="settingsStore.setReadingMode(option.value)">
+                        {{ option.label }}
+                    </button>
+                </div>
+                <p class="setting-hint">{{ comicTypeHint }}</p>
+            </div>
+
+            <!-- 翻页方式 -->
+            <div class="setting-group">
+                <label class="setting-label">翻页方式</label>
+                <div class="setting-options">
+                    <button v-for="option in pageTurnOptions" :key="option.value" class="option-btn"
+                        :class="{ active: settings.pageTurnMode === option.value }"
+                        :disabled="option.value === 'paged' && settings.readingMode === 'webtoon'"
+                        @click="settingsStore.setPageTurnMode(option.value)">
+                        {{ option.label }}
+                    </button>
+                </div>
+                <p class="setting-hint">{{ pageTurnHint }}</p>
+            </div>
+
+            <!-- 每页张数（仅日漫/国漫 + 翻页） -->
+            <div class="setting-group" v-if="showImagesPerPage">
+                <label class="setting-label">每页图片张数</label>
+                <div class="slider-group">
+                    <input type="range" min="2" max="16" step="2" :value="settings.imagesPerPage"
+                        @input="handleImagesPerPageChange" class="preload-slider" />
+                    <span class="preload-value">{{ settings.imagesPerPage }} 张</span>
+                </div>
+                <p class="setting-hint">必须为偶数，例如 4 张即为四宫格一页</p>
+            </div>
+
             <!-- 图片宽高比 -->
             <div class="setting-group">
                 <label class="setting-label">图片显示比例</label>
@@ -94,7 +132,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useSettingsStore } from '../stores';
-import type { Theme, ZoomMode, ReaderMode, AspectRatio } from '../types';
+import type { Theme, ZoomMode, ReaderMode, AspectRatio, ReadingMode, PageTurnMode } from '../types';
 
 defineEmits<{
     (e: 'close'): void;
@@ -108,6 +146,52 @@ const themeOptions: { value: Theme; label: string; icon: string }[] = [
     { value: 'dark', label: '深色', icon: '🌙' },
     { value: 'system', label: '系统', icon: '💻' },
 ];
+
+const comicTypeOptions: { value: ReadingMode; label: string }[] = [
+    { value: 'original', label: '原始' },
+    { value: 'manga', label: '日漫' },
+    { value: 'manhua', label: '国漫' },
+    { value: 'webtoon', label: '韩漫' },
+];
+
+const pageTurnOptions: { value: PageTurnMode; label: string }[] = [
+    { value: 'scroll', label: '瀑布流' },
+    { value: 'paged', label: '翻页' },
+];
+
+const comicTypeHint = computed(() => {
+    switch (settings.value.readingMode) {
+        case 'manga':
+            return '日漫：从右到左、从上到下';
+        case 'manhua':
+            return '国漫：从左到右、从上到下';
+        case 'webtoon':
+            return '韩漫：仅从上到下（长条滚动）';
+        default:
+            return '原始模式：不做方向与分页处理';
+    }
+});
+
+const pageTurnHint = computed(() => {
+    if (settings.value.readingMode === 'webtoon') {
+        return '韩漫仅支持瀑布流';
+    }
+    return settings.value.pageTurnMode === 'paged'
+        ? '整页切换，可用方向键翻页'
+        : '连续纵向滚动';
+});
+
+// 仅日漫/国漫的翻页模式才显示每页张数
+const showImagesPerPage = computed(
+    () =>
+        settings.value.pageTurnMode === 'paged' &&
+        (settings.value.readingMode === 'manga' || settings.value.readingMode === 'manhua'),
+);
+
+function handleImagesPerPageChange(event: Event) {
+    const target = event.target as HTMLInputElement;
+    settingsStore.setImagesPerPage(Number(target.value));
+}
 
 const readerModeOptions: { value: ReaderMode; label: string; icon: string }[] = [
     { value: 'embedded', label: '嵌入', icon: '📑' },
