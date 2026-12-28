@@ -263,9 +263,21 @@ function handleCustomAspectHeightChange(event: Event) {
 
 <style scoped>
 .settings-panel {
+    /*
+     * 浮层定位：作为 flex 兄弟节点会挤占阅读区宽度，
+     * 宽度变化会让 fit-width 下的所有图片重新排版，
+     * 导致当前显示的图片"跳走"。改为叠加在主内容之上，
+     * 阅读区尺寸保持不变。
+     */
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 1500;
     width: 320px;
     background-color: var(--panel-bg);
     border-left: 1px solid var(--border-color);
+    box-shadow: -4px 0 16px rgba(0, 0, 0, 0.15);
     display: flex;
     flex-direction: column;
     height: 100%;

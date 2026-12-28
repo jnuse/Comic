@@ -843,11 +843,32 @@ onMounted(async () => {
         measureContainer();
         virtual.measureViewport();
         if (typeof ResizeObserver !== 'undefined' && viewerRef.value) {
-            containerRo = new ResizeObserver(() => {
+            const el = viewerRef.value;
+            let lastWidth = el.clientWidth;
+
+            // 翻页模式由页码决定位置，无需按像素还原
+            const resizeObserver = new ResizeObserver(() => {
+                const width = el.clientWidth;
+                if (width === lastWidth) {
+                    // 高度变化（如工具栏）不影响宽度锚定
+                    measureContainer();
+                    virtual.measureViewport();
+                    return;
+                }
+
+                // 宽度变化会重排所有图片高度，像素滚动值随之失效。
+                // 在重排前记下"哪张图 + 页内比例"，重排后按新布局还原，
+                // 否则打开侧栏面板/切换全屏会跳到别的图。
+                const anchor = isScrollMode.value ? scrollManager.captureAnchor() : null;
+                lastWidth = width;
                 measureContainer();
                 virtual.measureViewport();
+                if (anchor) {
+                    void scrollManager.restoreAnchor(anchor);
+                }
             });
-            containerRo.observe(viewerRef.value);
+            containerRo = resizeObserver;
+            containerRo.observe(el);
         }
     }
 

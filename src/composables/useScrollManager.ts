@@ -11,6 +11,13 @@ export function useScrollManager(comicPath: MaybeRefOrGetter<string>) {
     const currentImageIndex = ref(0);
     // 普通变量：滚动时每帧写入，不需要响应式（无任何模板/计算属性读取它）
     let scrollPosition = 0;
+    /**
+     * 最近一次滚动时记录的语义锚点（哪张图 + 页内比例）。
+     * ResizeObserver 回调触发时布局已经重排完毕，此时再读 DOM 得到的是
+     * 新坐标、而 scrollTop 还是旧值，算出来的锚点是错的。
+     * 因此必须在滚动当刻就记录，布局变化时直接取用。
+     */
+    let lastAnchor: { index: number; ratio: number } | null = null;
     const isZooming = ref(false);
 
     // IntersectionObserver：避免每次滚动全量 getBoundingClientRect
@@ -127,11 +134,35 @@ export function useScrollManager(comicPath: MaybeRefOrGetter<string>) {
         );
     }, 500);
 
+    /** 依据"容器顶部落在哪张图"计算锚点，纯读当前布局 */
+    function computeAnchorFromLayout(): { index: number; ratio: number } | null {
+        const container = viewerRef.value;
+        if (!container) return null;
+
+        const containerRect = container.getBoundingClientRect();
+        const topEdge = containerRect.top + 1;
+        let best: { index: number; ratio: number } | null = null;
+
+        for (const [index, el] of imageRefs) {
+            const rect = el.getBoundingClientRect();
+            if (rect.bottom > topEdge) {
+                const ratio = rect.height > 0 ? (topEdge - rect.top) / rect.height : 0;
+                const clamped = Math.min(1, Math.max(0, ratio));
+                if (!best || index < best.index) {
+                    best = { index, ratio: clamped };
+                }
+            }
+        }
+        return best;
+    }
+
     // 处理滚动，返回当前图片索引（已变化时）以免调用方再算一次
     function handleScroll(): number | null {
         if (!viewerRef.value) return null;
         scrollPosition = viewerRef.value.scrollTop;
         const changedIndex = updateCurrentImageIndex();
+        // 在布局仍然有效时记下锚点，供尺寸变化后还原
+        lastAnchor = computeAnchorFromLayout() ?? lastAnchor;
         debouncedSaveProgress();
         return changedIndex;
     }
@@ -211,6 +242,31 @@ export function useScrollManager(comicPath: MaybeRefOrGetter<string>) {
         }
     }
 
+    /**
+     * 取当前阅读位置的语义锚点（哪张图 + 页内比例）。
+     * 优先用滚动时记录的值——布局变化后再读 DOM 已经来不及了。
+     */
+    function captureAnchor(): { index: number; ratio: number } | null {
+        return lastAnchor ?? computeAnchorFromLayout();
+    }
+
+    /**
+     * 按锚点还原滚动位置。
+     * 布局（容器宽度）变化后图片高度会重排，像素值已失效，
+     * 必须用"哪张图 + 页内比例"重新计算，否则会跳到别的图。
+     */
+    async function restoreAnchor(anchor: { index: number; ratio: number } | null): Promise<boolean> {
+        if (!anchor) return false;
+        // 等一帧，确保新尺寸已经完成布局
+        await nextTick();
+        const m = measureImage(anchor.index);
+        if (!m) return false;
+        const target = m.top + m.height * anchor.ratio;
+        await scrollToPosition(target);
+        scrollPosition = target;
+        return true;
+    }
+
     // 清理
     function clear() {
         observer?.disconnect();
@@ -219,6 +275,7 @@ export function useScrollManager(comicPath: MaybeRefOrGetter<string>) {
         imageRefs.clear();
         currentImageIndex.value = 0;
         scrollPosition = 0;
+        lastAnchor = null;
         isZooming.value = false;
     }
 
@@ -233,6 +290,8 @@ export function useScrollManager(comicPath: MaybeRefOrGetter<string>) {
         scrollToImage,
         scrollToImageInstant,
         scrollToPosition,
+        captureAnchor,
+        restoreAnchor,
         restoreProgress,
         goToPrevPage,
         goToNextPage,

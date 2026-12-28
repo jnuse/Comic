@@ -491,6 +491,8 @@ body {
 .home-view {
   display: flex;
   height: 100%;
+  /* 面板以浮层形式叠加，需要定位上下文 */
+  position: relative;
 }
 
 /* 侧边栏 */
