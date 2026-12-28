@@ -1,0 +1,215 @@
+import { describe, it, expect } from 'vitest';
+import {
+    supportsGridMode,
+    isRtlMode,
+    normalizePerPage,
+    effectivePerPage,
+    buildPages,
+    buildImageToPage,
+    collectKeepIndices,
+    planPreload,
+    computeRowLayout,
+} from '../src/composables/pageLayoutCore';
+
+describe('阅读模式判定', () => {
+    it('原始模式不拼页、无方向偏好', () => {
+        expect(supportsGridMode('original')).toBe(false);
+        expect(isRtlMode('original')).toBe(false);
+        expect(effectivePerPage('original', 4)).toBe(1);
+    });
+
+    it('日漫支持网格且从右到左', () => {
+        expect(supportsGridMode('manga')).toBe(true);
+        expect(isRtlMode('manga')).toBe(true);
+        expect(effectivePerPage('manga', 4)).toBe(4);
+    });
+
+    it('国漫支持网格但左到右', () => {
+        expect(supportsGridMode('manhua')).toBe(true);
+        expect(isRtlMode('manhua')).toBe(false);
+        expect(effectivePerPage('manhua', 4)).toBe(4);
+    });
+});
+
+describe('每页张数规范化', () => {
+    it('强制为偶数且至少 2', () => {
+        expect(normalizePerPage(1)).toBe(2);
+        expect(normalizePerPage(3)).toBe(4);
+        expect(normalizePerPage(5)).toBe(6);
+        expect(normalizePerPage(4)).toBe(4);
+        expect(normalizePerPage(0)).toBe(2);
+        expect(normalizePerPage(-5)).toBe(2);
+    });
+});
+
+describe('分页', () => {
+    it('单图模式一图一页', () => {
+        expect(buildPages(3, 1)).toEqual([[0], [1], [2]]);
+    });
+
+    it('每页 4 张，7 张图分成 2 页，末页不满', () => {
+        expect(buildPages(7, 4)).toEqual([
+            [0, 1, 2, 3],
+            [4, 5, 6],
+        ]);
+    });
+
+    it('空漫画没有页', () => {
+        expect(buildPages(0, 4)).toEqual([]);
+    });
+
+    it('图片索引到页索引的映射正确', () => {
+        const pages = buildPages(7, 4);
+        const map = buildImageToPage(pages);
+        expect(map[0]).toBe(0);
+        expect(map[3]).toBe(0);
+        expect(map[4]).toBe(1);
+        expect(map[6]).toBe(1);
+    });
+});
+
+describe('预加载保留集（按页）', () => {
+    // 10 页，每页 4 张，共 40 张
+    const pages = buildPages(40, 4);
+
+    it('单图模式下 3 页 = 前后共 7 张', () => {
+        const single = buildPages(20, 1);
+        const keep = collectKeepIndices(single, 10, 3);
+        expect(keep).toEqual([7, 8, 9, 10, 11, 12, 13]);
+    });
+
+    it('网格模式下整页保留，不会只保留半页', () => {
+        const keep = collectKeepIndices(pages, 1, 1);
+        // 第 0、1、2 页 => 图片 0~11
+        expect(keep).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    });
+
+    it('第 1 页时下一页（图片 4~7）必须已包含', () => {
+        const keep = collectKeepIndices(pages, 0, 1);
+        for (const i of [4, 5, 6, 7]) {
+            expect(keep).toContain(i);
+        }
+    });
+
+    it('首页边界不越界', () => {
+        const keep = collectKeepIndices(pages, 0, 3);
+        expect(Math.min(...keep)).toBe(0);
+    });
+
+    it('末页边界不越界', () => {
+        const keep = collectKeepIndices(pages, pages.length - 1, 3);
+        expect(Math.max(...keep)).toBe(39);
+    });
+
+    it('preloadPages=0 时只保留当前页，且绝不为空', () => {
+        const keep = collectKeepIndices(pages, 5, 0);
+        expect(keep).toEqual(pages[5]);
+        expect(keep.length).toBeGreaterThan(0);
+    });
+
+    it('没有图片时保留集为空', () => {
+        expect(collectKeepIndices([], 0, 3)).toEqual([]);
+    });
+});
+
+describe('预加载计划', () => {
+    const pages = buildPages(40, 4);
+
+    it('未加载时给出加载队列，且中心优先', () => {
+        const plan = planPreload({
+            pages,
+            centerPage: 1,
+            pagesAhead: 1,
+            loaded: () => false,
+        });
+        expect(plan.center).toBe(4); // 第 1 页首图
+        expect(plan.loadQueue[0]).toBe(4);
+        expect(new Set(plan.loadQueue)).toEqual(new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]));
+    });
+
+    it('全部已加载时加载队列为空', () => {
+        const plan = planPreload({
+            pages,
+            centerPage: 1,
+            pagesAhead: 1,
+            loaded: () => true,
+        });
+        expect(plan.loadQueue).toEqual([]);
+    });
+
+    it('达到重试上限的图片不再进入队列', () => {
+        const plan = planPreload({
+            pages,
+            centerPage: 1,
+            pagesAhead: 0,
+            loaded: () => false,
+            errorCount: () => 3,
+            maxRetry: 3,
+        });
+        expect(plan.loadQueue).toEqual([]);
+    });
+
+    it('保留集永远包含当前页全部图片（防淘汰误删）', () => {
+        for (let cp = 0; cp < pages.length; cp++) {
+            const plan = planPreload({ pages, centerPage: cp, pagesAhead: 0, loaded: () => true });
+            for (const img of pages[cp]) {
+                expect(plan.keep.has(img)).toBe(true);
+            }
+        }
+    });
+});
+
+describe('网格行布局', () => {
+    it('两图同比例时各占一半', () => {
+        const row = computeRowLayout(0.5, 0.5);
+        expect(row.aspectRatio).toBeCloseTo(1);
+        expect(row.leftFlexPercent).toBeCloseTo(50);
+        expect(row.rightFlexPercent).toBeCloseTo(50);
+    });
+
+    it('行宽高比等于两图比例之和（等高、无留白）', () => {
+        const L = 800 / 1200;
+        const R = 1200 / 800;
+        const row = computeRowLayout(L, R);
+        expect(row.aspectRatio).toBeCloseTo(L + R);
+        expect(row.leftFlexPercent + row.rightFlexPercent).toBeCloseTo(100);
+    });
+
+    it('宽度占比与图片比例成正比', () => {
+        const row = computeRowLayout(1, 2);
+        expect(row.leftFlexPercent).toBeCloseTo((1 / 3) * 100);
+        expect(row.rightFlexPercent).toBeCloseTo((2 / 3) * 100);
+    });
+
+    it('非法比例回落到兜底值而不是 0', () => {
+        const row = computeRowLayout(0, 0);
+        expect(row.aspectRatio).toBeGreaterThan(0);
+    });
+});
+
+describe('回归：瀑布流图片消失', () => {
+    it('保留集为空时 planPreload 的 keep 为空（调用方必须跳过淘汰）', () => {
+        const plan = planPreload({
+            pages: [],
+            centerPage: 0,
+            pagesAhead: 3,
+            loaded: () => true,
+        });
+        expect(plan.keep.size).toBe(0);
+    });
+
+    it('图片列表尚未就绪时也不应产生空保留集以外的破坏', () => {
+        // 模拟 layout.pages 还在计算中：total=0
+        const pages = buildPages(0, 4);
+        const keep = collectKeepIndices(pages, 0, 3);
+        expect(keep).toEqual([]);
+    });
+
+    it('只要存在图片，任意中心页的保留集都不为空', () => {
+        const pages = buildPages(40, 4);
+        for (let cp = -5; cp < pages.length + 5; cp++) {
+            const keep = collectKeepIndices(pages, cp, 3);
+            expect(keep.length).toBeGreaterThan(0);
+        }
+    });
+});

@@ -1,5 +1,12 @@
 import { computed } from 'vue';
 import type { ImageInfo, ReadingMode, PageTurnMode } from '../types';
+import {
+    supportsGridMode,
+    isRtlMode,
+    normalizePerPage,
+    buildPages,
+    buildImageToPage,
+} from './pageLayoutCore';
 
 /**
  * 纯计算：把图片列表按阅读模式切分成"页"。
@@ -19,15 +26,10 @@ export function usePageLayout(params: {
     imagesPerPage: () => number;
 }) {
     // 是否支持多图拼页（日漫/国漫），与翻页方式无关
-    const supportsGrid = computed(
-        () => params.readingMode() === 'manga' || params.readingMode() === 'manhua',
-    );
+    const supportsGrid = computed(() => supportsGridMode(params.readingMode()));
 
     // 规范化的每页张数：偶数且 >= 2
-    const perPage = computed(() => {
-        const raw = params.imagesPerPage();
-        return Math.max(2, Math.round(raw / 2) * 2);
-    });
+    const perPage = computed(() => normalizePerPage(params.imagesPerPage()));
 
     // 实际生效的每组张数：不再受翻页方式影响
     const effectivePerPage = computed(() => {
@@ -36,27 +38,12 @@ export function usePageLayout(params: {
     });
 
     // 是否从右到左（日漫）
-    const isRightToLeft = computed(() => params.readingMode() === 'manga');
+    const isRightToLeft = computed(() => isRtlMode(params.readingMode()));
 
     // 分组结果：groups[i] 是该组包含的图片索引数组
-    const groups = computed<number[][]>(() => {
-        const total = params.images().length;
-        const size = effectivePerPage.value;
-
-        if (size <= 1) {
-            return Array.from({ length: total }, (_, i) => [i]);
-        }
-
-        const result: number[][] = [];
-        for (let start = 0; start < total; start += size) {
-            const group: number[] = [];
-            for (let i = start; i < Math.min(start + size, total); i++) {
-                group.push(i);
-            }
-            result.push(group);
-        }
-        return result;
-    });
+    const groups = computed<number[][]>(() =>
+        buildPages(params.images().length, effectivePerPage.value),
+    );
 
     // 是否处于翻页模式：翻页按页切换，瀑布流把页纵向连续排列
     const isPagedMode = computed(() => params.pageTurnMode() === 'paged');
@@ -72,15 +59,7 @@ export function usePageLayout(params: {
     const pageCount = computed(() => pages.value.length);
 
     // 图片索引 -> 页索引
-    const imageToPage = computed<Record<number, number>>(() => {
-        const map: Record<number, number> = {};
-        pages.value.forEach((group, pageIndex) => {
-            group.forEach((imageIndex) => {
-                map[imageIndex] = pageIndex;
-            });
-        });
-        return map;
-    });
+    const imageToPage = computed<Record<number, number>>(() => buildImageToPage(pages.value));
 
     // 图片索引 -> 组索引（瀑布流下定位所在的网格块）
     const imageToGroup = computed<Record<number, number>>(() => {

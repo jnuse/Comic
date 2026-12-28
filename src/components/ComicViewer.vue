@@ -122,6 +122,7 @@ import ComicPage from './ComicPage.vue';
 import ComicToolbar from './ComicToolbar.vue';
 import { usePageLayout } from '../composables/usePageLayout';
 import { useVirtualScroll } from '../composables/useVirtualScroll';
+import { collectKeepIndices } from '../composables/pageLayoutCore';
 
 const isDev = import.meta.env.DEV;
 
@@ -259,16 +260,7 @@ async function waitFirstImage(totalImages: number) {
  * 否则 3 页的设定在 4 张/页时连下一页都覆盖不到。
  */
 function collectKeepPages(centerPage: number): number[] {
-    const pages = layout.pages.value;
-    const count = props.preloadPages;
-    const from = Math.max(0, centerPage - count);
-    const to = Math.min(pages.length - 1, centerPage + count);
-
-    const keep: number[] = [];
-    for (let p = from; p <= to; p++) {
-        for (const img of pages[p]) keep.push(img);
-    }
-    return keep;
+    return collectKeepIndices(layout.pages.value, centerPage, props.preloadPages);
 }
 
 function triggerLazyLoad() {

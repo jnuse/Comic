@@ -86,6 +86,17 @@ export function useImageLoader() {
         force = false,
     ) {
         const keepSet = new Set(keep);
+
+        /*
+         * 保护：保留集为空时直接返回。
+         * 否则会走完流程后用空集调用 evictOutOfRange，把所有已加载图片全部淘汰，
+         * 表现为瀑布流「图片全没了」。
+         */
+        if (keepSet.size === 0) {
+            if (isDev) console.log('[懒加载] 保留集为空，跳过');
+            return;
+        }
+
         const hasPending = keep.some(
             (i) => !loadedImages.value[i] && (errorCounts.value[i] || 0) < MAX_RETRY,
         );
@@ -119,6 +130,9 @@ export function useImageLoader() {
 
     // 释放不在保留集合中的图片（Blob URL 由 store 统一 revoke）
     function evictOutOfRange(keep: Set<number>) {
+        // 保险：保留集为空时不淘汰任何图片，避免整屏空白
+        if (keep.size === 0) return;
+
         const indices: number[] = [];
         Object.keys(loadedImages.value).forEach((key) => {
             const index = Number(key);
