@@ -85,64 +85,60 @@ fn dimensions_of_zip_entry<R: Read>(reader: &mut R) -> Option<(u32, u32)> {
         .ok()
 }
 
-/// 获取 ZIP 文件中的图片列表（含尺寸，一次完成）
-pub fn get_zip_image_list(zip_path: &str) -> Result<Vec<ZipImageInfo>, String> {
-    let path = Path::new(zip_path);
+/// 获取 ZIP 文件中的图片列表（含尺寸，一次完成）。
+/// 复用 ZipCache，避免每次打开都重新解析中央目录。
+pub fn get_zip_image_list(zip_path: &str, cache: &ZipCache) -> Result<Vec<ZipImageInfo>, String> {
+    let mut images = with_archive(zip_path, cache, |archive| {
+        let mut images: Vec<ZipImageInfo> = Vec::new();
 
-    if !path.exists() {
-        return Err(format!("ZIP 文件不存在: {}", zip_path));
-    }
+        for i in 0..archive.len() {
+            let mut file = match archive.by_index(i) {
+                Ok(f) => f,
+                Err(_) => continue,
+            };
 
-    let file = File::open(path).map_err(|e| format!("无法打开文件: {}", e))?;
-    let mut archive = ZipArchive::new(BufReader::new(file)).map_err(|e| format!("无法读取 ZIP: {}", e))?;
+            // zip 9: name() 返回 ZipResult<Cow<'_, str>>
+            let file_path = match file.name() {
+                Ok(n) => n.to_string(),
+                Err(_) => continue,
+            };
 
-    let mut images: Vec<ZipImageInfo> = Vec::new();
-
-    for i in 0..archive.len() {
-        let mut file = match archive.by_index(i) {
-            Ok(f) => f,
-            Err(_) => continue,
-        };
-
-        // zip 9: name() 返回 ZipResult<Cow<'_, str>>
-        let file_path = match file.name() {
-            Ok(n) => n.to_string(),
-            Err(_) => continue,
-        };
-
-        if file.is_dir() {
-            continue;
-        }
-
-        let file_path_obj = Path::new(&file_path);
-
-        if let Some(name) = file_path_obj.file_name() {
-            let name_str = name.to_string_lossy().to_string();
-            if name_str.starts_with('.') || name_str.starts_with("__MACOSX") {
+            if file.is_dir() {
                 continue;
+            }
+
+            let file_path_obj = Path::new(&file_path);
+
+            if let Some(name) = file_path_obj.file_name() {
+                let name_str = name.to_string_lossy().to_string();
+                if name_str.starts_with('.') || name_str.starts_with("__MACOSX") {
+                    continue;
+                }
+            }
+
+            // 检查是否为图片文件
+            if is_image_file(file_path_obj) {
+                let name = file_path_obj
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_string())
+                    .unwrap_or_else(|| file_path.clone());
+
+                let size = file.size();
+                let dimensions = dimensions_of_zip_entry(&mut file);
+
+                images.push(ZipImageInfo {
+                    index: i,
+                    name,
+                    path: file_path,
+                    size,
+                    width: dimensions.map(|(w, _)| w),
+                    height: dimensions.map(|(_, h)| h),
+                });
             }
         }
 
-        // 检查是否为图片文件
-        if is_image_file(file_path_obj) {
-            let name = file_path_obj
-                .file_name()
-                .map(|n| n.to_string_lossy().to_string())
-                .unwrap_or_else(|| file_path.clone());
-
-            let size = file.size();
-            let dimensions = dimensions_of_zip_entry(&mut file);
-
-            images.push(ZipImageInfo {
-                index: i,
-                name,
-                path: file_path,
-                size,
-                width: dimensions.map(|(w, _)| w),
-                height: dimensions.map(|(_, h)| h),
-            });
-        }
-    }
+        Ok(images)
+    })?;
 
     // 自然排序
     images.sort_by(|a, b| natord::compare(&a.name, &b.name));

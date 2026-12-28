@@ -10,7 +10,8 @@ export function useScrollManager(comicPath: MaybeRefOrGetter<string>) {
     const viewerRef = ref<HTMLElement | null>(null);
     const imageRefs = new Map<number, HTMLElement>();
     const currentImageIndex = ref(0);
-    const scrollPosition = ref(0);
+    // 普通变量：滚动时每帧写入，不需要响应式（无任何模板/计算属性读取它）
+    let scrollPosition = 0;
     const isZooming = ref(false);
 
     // IntersectionObserver：避免每次滚动全量 getBoundingClientRect
@@ -111,7 +112,7 @@ export function useScrollManager(comicPath: MaybeRefOrGetter<string>) {
     function computeOffsetRatio(): number | undefined {
         const m = measureImage(currentImageIndex.value);
         if (!m || m.height <= 0) return undefined;
-        const offset = scrollPosition.value - m.top;
+        const offset = scrollPosition - m.top;
         if (offset < 0) return 0;
         if (offset > m.height) return 1;
         return Math.min(1, Math.max(0, offset / m.height));
@@ -122,7 +123,7 @@ export function useScrollManager(comicPath: MaybeRefOrGetter<string>) {
         progressStore.saveProgress(
             currentComicPath(),
             currentImageIndex.value,
-            scrollPosition.value,
+            scrollPosition,
             zoomMode,
             customZoom,
             computeOffsetRatio(),
@@ -132,7 +133,7 @@ export function useScrollManager(comicPath: MaybeRefOrGetter<string>) {
     // 处理滚动，返回当前图片索引（已变化时）以免调用方再算一次
     function handleScroll(zoomMode: ZoomMode, customZoom: number): number | null {
         if (!viewerRef.value) return null;
-        scrollPosition.value = viewerRef.value.scrollTop;
+        scrollPosition = viewerRef.value.scrollTop;
         const changedIndex = updateCurrentImageIndex();
         debouncedSaveProgress(zoomMode, customZoom);
         return changedIndex;
@@ -180,13 +181,13 @@ export function useScrollManager(comicPath: MaybeRefOrGetter<string>) {
             if (m) {
                 const target = m.top + m.height * progress.offsetRatio;
                 await scrollToPosition(target);
-                scrollPosition.value = target;
+                scrollPosition = target;
                 return { zoomMode: progress.zoomMode, customZoom: progress.customZoom };
             }
         }
 
         await scrollToPosition(progress.scrollPosition);
-        scrollPosition.value = progress.scrollPosition;
+        scrollPosition = progress.scrollPosition;
         return { zoomMode: progress.zoomMode, customZoom: progress.customZoom };
     }
 
@@ -221,14 +222,13 @@ export function useScrollManager(comicPath: MaybeRefOrGetter<string>) {
         visibleRatios.clear();
         imageRefs.clear();
         currentImageIndex.value = 0;
-        scrollPosition.value = 0;
+        scrollPosition = 0;
         isZooming.value = false;
     }
 
     return {
         viewerRef,
         currentImageIndex,
-        scrollPosition,
         isZooming,
         setImageRef,
         refreshObserver,

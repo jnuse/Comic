@@ -35,10 +35,11 @@ async fn cmd_get_directory_images_with_dimensions(path: String) -> Result<Vec<Di
 
 // ============== ZIP 命令 ==============
 
-/// 获取 ZIP 中的图片列表（含尺寸）
+/// 获取 ZIP 中的图片列表（含尺寸）。复用 ZipCache，避免重复解析中央目录。
 #[tauri::command]
-async fn cmd_get_zip_images(path: String) -> Result<Vec<ZipImageInfo>, String> {
-    tokio::task::spawn_blocking(move || get_zip_image_list(&path))
+async fn cmd_get_zip_images(path: String, cache: tauri::State<'_, ZipCache>) -> Result<Vec<ZipImageInfo>, String> {
+    let cache = cache.inner().clone();
+    tokio::task::spawn_blocking(move || get_zip_image_list(&path, &cache))
         .await
         .map_err(|e| format!("任务执行失败: {}", e))?
 }

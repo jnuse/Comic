@@ -1,5 +1,5 @@
 import { defineStore } from "pinia";
-import { ref } from "vue";
+import { ref, computed } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import type { Bookmark, ReadingProgress } from "../types";
 
@@ -7,6 +7,23 @@ export const useBookmarkStore = defineStore("bookmark", () => {
   // 状态
   const bookmarks = ref<Bookmark[]>([]);
   const isLoading = ref(false);
+
+  /*
+   * 书签索引：`comicPath:imageIndex` -> true
+   * 原实现用 bookmarks.some() 逐个比对，1000 页漫画会退化成 O(页数 × 书签数)；
+   * 改用 Set 后查询为 O(1)。
+   */
+  const bookmarkKeys = computed<Set<string>>(() => {
+    const set = new Set<string>();
+    for (const b of bookmarks.value) {
+      set.add(`${b.comicPath}:${b.imageIndex}`);
+    }
+    return set;
+  });
+
+  function keyOf(comicPath: string, imageIndex: number) {
+    return `${comicPath}:${imageIndex}`;
+  }
 
   // 加载所有书签
   async function loadBookmarks() {
@@ -65,9 +82,7 @@ export const useBookmarkStore = defineStore("bookmark", () => {
 
   // 检查是否已收藏
   function isBookmarked(comicPath: string, imageIndex: number): boolean {
-    return bookmarks.value.some(
-      (b) => b.comicPath === comicPath && b.imageIndex === imageIndex,
-    );
+    return bookmarkKeys.value.has(keyOf(comicPath, imageIndex));
   }
 
   // 获取书签（如果存在）

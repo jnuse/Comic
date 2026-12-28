@@ -134,7 +134,6 @@ const layout = usePageLayout({
 // 状态
 const isLoading = ref(false);
 const { viewerRef } = scrollManager;
-const scrollEndTimer = ref<number | null>(null);
 
 // 翻页模式下的当前页
 const currentPage = ref(0);
@@ -380,21 +379,41 @@ async function handleJumpToPage(pageIndex: number) {
     }, 100);
 }
 
+/*
+ * 滚动处理：
+ * - 用 requestAnimationFrame 合并同一帧内的多次 scroll 事件
+ * - 用时间戳判断"滚动停止 300ms"，避免每帧创建/销毁 setTimeout
+ */
+let scrollRafId: number | null = null;
+let lastScrollAt = 0;
+
 function handleScroll() {
-    const newIndex = scrollManager.handleScroll(props.zoomMode, props.customZoom);
-    if (newIndex !== null) {
-        emit('image-change', newIndex);
-    }
+    lastScrollAt = performance.now();
 
-    // 清除之前的定时器
-    if (scrollEndTimer.value !== null) {
-        clearTimeout(scrollEndTimer.value);
-    }
+    if (scrollRafId !== null) return;
+    scrollRafId = requestAnimationFrame(() => {
+        scrollRafId = null;
+        const newIndex = scrollManager.handleScroll(props.zoomMode, props.customZoom);
+        if (newIndex !== null) {
+            emit('image-change', newIndex);
+        }
+    });
 
-    // 设置新的定时器，滚动停止 300ms 后触发懒加载
-    scrollEndTimer.value = window.setTimeout(() => {
+    scheduleIdleCheck();
+}
+
+// 空闲检测：滚动停止 300ms 后触发懒加载
+let idleCheckId: number | null = null;
+function scheduleIdleCheck() {
+    if (idleCheckId !== null) return;
+    idleCheckId = window.setTimeout(() => {
+        idleCheckId = null;
+        if (performance.now() - lastScrollAt < 300) {
+            // 仍在滚动，继续等待
+            scheduleIdleCheck();
+            return;
+        }
         triggerLazyLoad();
-        scrollEndTimer.value = null;
     }, 300);
 }
 
@@ -522,9 +541,13 @@ onUnmounted(() => {
         viewerRef.value.removeEventListener('wheel', handleWheel);
     }
     
-    if (scrollEndTimer.value !== null) {
-        clearTimeout(scrollEndTimer.value);
-        scrollEndTimer.value = null;
+    if (scrollRafId !== null) {
+        cancelAnimationFrame(scrollRafId);
+        scrollRafId = null;
+    }
+    if (idleCheckId !== null) {
+        clearTimeout(idleCheckId);
+        idleCheckId = null;
     }
 
     imageLoader.clearAll();
