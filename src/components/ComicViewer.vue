@@ -250,15 +250,39 @@ async function waitFirstImage(totalImages: number) {
 // 因此不需要再监听 comicPath 变化（重建即重新走 onMounted）。
 
 // 触发懒加载的函数
-function triggerLazyLoad() {
-    const currentIndex = scrollManager.currentImageIndex.value;
-    if (currentIndex === null || currentIndex === undefined) return;
-    if (scrollManager.isZooming.value) return;
-    if (isDev) console.log('[懒加载触发] 滚动结束，当前图片:', currentIndex);
+/**
+ * 按「页」组装需要保留的图片索引。
+ *
+ * 单图模式下一页就是一张图，与原来按图片数计算等价；
+ * 网格 / 翻页模式下一页含 N 张图，必须整页保留，
+ * 否则 preloadCount=3 在 4 张/页时连下一页都覆盖不到。
+ */
+function collectKeepPages(centerPage: number): number[] {
+    const pages = layout.pages.value;
+    const count = props.preloadCount;
+    const from = Math.max(0, centerPage - count);
+    const to = Math.min(pages.length - 1, centerPage + count);
 
-    // 瀑布流 + 网格时，保护当前整块，避免同块其它图被淘汰
-    const protect = layout.groups.value[groupOfImage(currentIndex)] ?? [];
-    imageLoader.preloadRange(currentIndex, props.preloadCount, props.images.length, false, protect);
+    const keep: number[] = [];
+    for (let p = from; p <= to; p++) {
+        for (const img of pages[p]) keep.push(img);
+    }
+    return keep;
+}
+
+function triggerLazyLoad() {
+    const rawIndex = scrollManager.currentImageIndex.value;
+    if (rawIndex === null || rawIndex === undefined) return;
+    if (scrollManager.isZooming.value) return;
+
+    const centerPage = layout.imageToPage.value[rawIndex] ?? 0;
+    if (isDev) console.log('[懒加载触发] 当前页:', centerPage);
+
+    imageLoader.preloadPages(
+        collectKeepPages(centerPage),
+        layout.pages.value[centerPage]?.[0] ?? rawIndex,
+        props.images.length,
+    );
 }
 
 // 监听缩放变化
@@ -447,8 +471,8 @@ function goToPage(page: number) {
     const firstImage = pageImages[0] ?? 0;
 
     emit('image-change', firstImage);
-    // 预加载目标页附近的图片，并保护本页所有图片不被淘汰
-    imageLoader.preloadRange(firstImage, props.preloadCount, props.images.length, true, pageImages);
+    // 预加载目标页前后各 preloadCount 页，当前页所有图片都在保留集内
+    imageLoader.preloadPages(collectKeepPages(target), firstImage, props.images.length, true);
 
     // 切页后回到页首（长图页滚动过之后尤其需要）
     nextTick(() => {
@@ -589,13 +613,11 @@ async function restoreProgress() {
             const targetPage = pageOfImage(progress.lastImageIndex);
             currentPage.value = Math.min(targetPage, Math.max(0, layout.pageCount.value - 1));
 
-            const pageImages = layout.pages.value[currentPage.value] ?? [];
-            imageLoader.preloadRange(
-                progress.lastImageIndex,
-                props.preloadCount,
+            imageLoader.preloadPages(
+                collectKeepPages(currentPage.value),
+                layout.pages.value[currentPage.value]?.[0] ?? progress.lastImageIndex,
                 props.images.length,
                 true,
-                pageImages,
             );
             await imageLoader.waitForImage(progress.lastImageIndex, props.images.length);
             await nextTick();
@@ -630,8 +652,13 @@ async function restoreProgress() {
     const result = await scrollManager.restoreProgress(
         async (index) => {
             // 触发预加载（后台异步执行），并等待目标图片加载完成
-            const protect = layout.pages.value[pageOfImage(index)] ?? [];
-            imageLoader.preloadRange(index, props.preloadCount, props.images.length, true, protect);
+            const targetPage = pageOfImage(index);
+            imageLoader.preloadPages(
+                collectKeepPages(targetPage),
+                layout.pages.value[targetPage]?.[0] ?? index,
+                props.images.length,
+                true,
+            );
             await imageLoader.waitForImage(index, props.images.length);
         }
     );
@@ -709,8 +736,8 @@ function handleWheel(event: WheelEvent) {
 onMounted(async () => {
     isLoading.value = true;
 
-    // 触发预加载（后台异步执行）
-    imageLoader.preloadRange(0, props.preloadCount, props.images.length, true);
+    // 触发预加载（后台异步执行）：从第 0 页开始
+    imageLoader.preloadPages(collectKeepPages(0), 0, props.images.length, true);
 
     // 等待第一张图片加载完成
     await waitFirstImage(props.images.length);

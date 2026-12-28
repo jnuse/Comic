@@ -69,47 +69,42 @@ export function useImageLoader() {
      * @param force 强制重新执行
      * @param protect 必须保留的图片索引（如整页网格包含的所有图），不会被淘汰
      */
-    async function preloadRange(
-        centerIndex: number,
-        preloadCount: number,
+    /**
+     * 按「页」预加载。
+     *
+     * 单图模式下 preloadCount 张图片就是 preloadCount 页，语义天然一致；
+     * 但网格 / 翻页模式下一页可能包含 N 张图，若仍按图片数计算，
+     * preloadCount=3 在 4 张/页时连下一页都覆盖不到。
+     *
+     * 因此这里接收"要保留/预加载的页（图片索引）"，由调用方按页组装：
+     * - keep: 必须保留的图片（当前页 + 前后各 preloadCount 页）
+     * - center: 当前页首图，用于决定加载优先级
+     */
+    async function preloadPages(
+        keep: number[],
+        center: number,
         totalImages: number,
         force = false,
-        protect: number[] = [],
     ) {
-        const startIndex = Math.max(0, centerIndex - preloadCount);
-        const endIndex = Math.min(totalImages - 1, centerIndex + preloadCount);
+        const keepSet = new Set(keep);
+        const hasPending = keep.some(
+            (i) => !loadedImages.value[i] && (errorCounts.value[i] || 0) < MAX_RETRY,
+        );
 
-        // 范围内还有未加载且未达重试上限的图片时，不应跳过
-        const hasPending = (() => {
-            for (let i = startIndex; i <= endIndex; i++) {
-                if (!loadedImages.value[i] && (errorCounts.value[i] || 0) < MAX_RETRY) {
-                    return true;
-                }
-            }
-            return false;
-        })();
-
-        if (!force && !hasPending && centerIndex === lastPreloadCenter.value) {
+        if (!force && !hasPending && center === lastPreloadCenter.value) {
             return;
         }
 
-        lastPreloadCenter.value = centerIndex;
-        // 递增代际：使上一轮预加载循环立即失效，
-        // 避免旧循环用它自己的旧范围执行淘汰，踢掉刚加载的图片。
+        lastPreloadCenter.value = center;
+        // 递增代际：使上一轮循环立即失效，避免旧循环用过期的保留集淘汰新图片
         const myGeneration = ++generation;
 
-        if (isDev) console.log(`[懒加载] 中心 ${centerIndex}, 范围 ${startIndex}-${endIndex}`);
+        if (isDev) console.log(`[懒加载] 中心 ${center}, 保留 ${keep.length} 张`);
 
-        const loadQueue: number[] = [centerIndex];
-        for (let offset = 1; offset <= preloadCount; offset++) {
-            const prevIndex = centerIndex - offset;
-            const nextIndex = centerIndex + offset;
-            if (prevIndex >= startIndex) loadQueue.push(prevIndex);
-            if (nextIndex <= endIndex) loadQueue.push(nextIndex);
-        }
+        // 加载顺序：中心优先，其余按与中心的距离由近到远
+        const loadQueue = [...keep].sort((a, b) => Math.abs(a - center) - Math.abs(b - center));
 
         for (const index of loadQueue) {
-            // 已被清除 / 切换漫画 / 发起新一轮预加载 → 立刻退出，避免用旧范围淘汰新图片
             if (myGeneration !== generation) return;
 
             if (!loadedImages.value[index] && !loadingStates.value[index]) {
@@ -120,19 +115,16 @@ export function useImageLoader() {
         }
 
         if (myGeneration !== generation) return;
-        evictOutOfRange(startIndex, endIndex, protect);
+        evictOutOfRange(keepSet);
     }
 
-    // 释放范围外的图片（Blob URL 由 store 统一 revoke）
-    // 注意：保护当前可见页（含整页网格），避免因范围边界计算把正在看的图干掉
-    function evictOutOfRange(startIndex: number, endIndex: number, protect: number[] = []) {
-        const protectedSet = new Set<number>(protect);
-        protectedSet.add(lastPreloadCenter.value);
+    // 释放不在保留集合中的图片（Blob URL 由 store 统一 revoke）
+    function evictOutOfRange(keep: Set<number>) {
         const indices: number[] = [];
         Object.keys(loadedImages.value).forEach((key) => {
             const index = Number(key);
-            if (protectedSet.has(index)) return;
-            if (index < startIndex || index > endIndex) indices.push(index);
+            if (keep.has(index)) return;
+            indices.push(index);
         });
         if (isDev && indices.length > 0) {
             console.log(`[懒加载] 释放范围外图片:`, indices);
@@ -162,7 +154,7 @@ export function useImageLoader() {
         loadedImages,
         waitForImage,
         loadImage,
-        preloadRange,
+        preloadPages,
         evictImage,
         clearAll,
     };
