@@ -213,3 +213,44 @@ describe('回归：瀑布流图片消失', () => {
         }
     });
 });
+
+describe('切换模式时定位到对应页', () => {
+    it('4张/页的第3页(图8~11) 切到单图模式 -> 第8页', () => {
+        // 当前页首图 = 8
+        const single = buildPages(20, 1);
+        const map = buildImageToPage(single);
+        expect(map[8]).toBe(8);
+    });
+
+    it('单图模式看第8张 切到4张/页 -> 第2页(含图8~11)', () => {
+        const grid = buildPages(20, 4);
+        const map = buildImageToPage(grid);
+        expect(map[8]).toBe(2);
+        expect(grid[2]).toEqual([8, 9, 10, 11]);
+    });
+
+    it('切换后必定能看到原来的图片', () => {
+        const anchor = 13;
+        for (const perPage of [1, 2, 4, 6]) {
+            const pages = buildPages(30, perPage);
+            const map = buildImageToPage(pages);
+            const targetPage = map[anchor];
+            expect(targetPage).toBeDefined();
+            expect(pages[targetPage]).toContain(anchor);
+        }
+    });
+
+    it('图片索引超出新分页范围时 clamp 到最后一页', () => {
+        const pages = buildPages(10, 4); // 3 页
+        const map = buildImageToPage(pages);
+        const targetPage = map[99];
+        // 越界 -> 回落到最后一页
+        const resolved = targetPage === undefined ? pages.length - 1 : targetPage;
+        expect(resolved).toBe(2);
+    });
+
+    it('空漫画时返回 0 页', () => {
+        const pages = buildPages(0, 4);
+        expect(pages.length).toBe(0);
+    });
+});

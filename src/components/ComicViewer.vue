@@ -363,6 +363,73 @@ const aspectRatioStyle = computed(() => {
  */
 const pageAnchor = ref<number | null>(null);
 
+/*
+ * 最后所看的图片索引。
+ * 模式切换时 isScrollMode 已经改变，无法再用 currentAnchorImage 取旧值，
+ * 因此单独维护："瀑布流跟随滚动、翻页跟随页首图"。
+ */
+const lastKnownImage = ref(0);
+watch(
+    () => [scrollManager.currentImageIndex.value, currentPage.value] as const,
+    () => {
+        if (isScrollMode.value) {
+            const raw = scrollManager.currentImageIndex.value;
+            if (typeof raw === 'number') lastKnownImage.value = raw;
+        } else {
+            const first = layout.pages.value[currentPage.value]?.[0];
+            if (first !== undefined) lastKnownImage.value = first;
+        }
+    },
+    { immediate: true },
+);
+
+/*
+ * 阅读模式 / 每页张数 / 翻页方式变化时，自动跳到"包含当前所看图片"的新页。
+ *
+ * 分页结构变了（例如 4 张/页 -> 1 张/页），图片索引与页索引的对应关系随之改变，
+ * 若不处理会停留在错误的页上。这里以"当前可见图片"为锚点重新定位，
+ * 保证切换后仍然看着同一张图。
+ */
+watch(
+    () => [props.readingMode, props.imagesPerPage, props.pageTurnMode] as const,
+    async ([, , newTurn], prev) => {
+        const anchorImage = lastKnownImage.value;
+        const oldTurn = prev?.[2];
+
+        // 进入翻页模式时先同步当前页，避免沿用瀑布流的页索引
+        if (newTurn === 'paged' && newTurn !== oldTurn) {
+            currentPage.value = layout.imageToPage.value[anchorImage] ?? 0;
+        }
+
+        const targetPage = layout.imageToPage.value[anchorImage];
+        if (targetPage === undefined) return;
+
+        const maxPage = Math.max(0, layout.pageCount.value - 1);
+        const page = Math.min(targetPage, maxPage);
+
+        if (isScrollMode.value) {
+            // 瀑布流：滚到该页，让画面与切换前对齐
+            setPageAnchor(page);
+            await nextTick();
+            if (useVirtual.value) {
+                virtual.scrollToGroup(page);
+            } else {
+                const firstImage = layout.pages.value[page]?.[0];
+                if (firstImage !== undefined) scrollManager.scrollToImageInstant(firstImage);
+            }
+            requestAnimationFrame(() => triggerLazyLoad());
+        } else {
+            // 翻页模式：直接切到该页
+            currentPage.value = page;
+            nextTick(() => {
+                if (viewerRef.value) viewerRef.value.scrollTop = 0;
+            });
+        }
+    },
+);
+
+
+
 const currentIndex = computed(() => {
     if (!isScrollMode.value) return currentPage.value;
     if (pageAnchor.value !== null) return pageAnchor.value;
