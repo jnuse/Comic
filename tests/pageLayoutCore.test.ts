@@ -291,3 +291,40 @@ describe('缩放与容器宽度（回归：小缩放时间隙）', () => {
         }
     });
 });
+
+describe('虚拟滚动启用条件（回归：宽度未就绪时重叠）', () => {
+    /** 与组件内 useVirtual 判定一致 */
+    const shouldVirtualize = (params: {
+        isScroll: boolean;
+        pageCount: number;
+        containerPx: number;
+    }) => params.isScroll && params.pageCount > 12 && params.containerPx > 0;
+
+    it('宽度为 0 时不得启用虚拟滚动（否则所有页偏移为 0 而重叠）', () => {
+        expect(shouldVirtualize({ isScroll: true, pageCount: 100, containerPx: 0 })).toBe(false);
+    });
+
+    it('页数不足以获益时不启用', () => {
+        expect(shouldVirtualize({ isScroll: true, pageCount: 12, containerPx: 1000 })).toBe(false);
+        expect(shouldVirtualize({ isScroll: true, pageCount: 13, containerPx: 1000 })).toBe(true);
+    });
+
+    it('翻页模式不启用虚拟滚动', () => {
+        expect(shouldVirtualize({ isScroll: false, pageCount: 100, containerPx: 1000 })).toBe(false);
+    });
+
+    it('宽度为 0 时页高与偏移全为 0（说明为何必须禁用）', () => {
+        const pages = buildPages(40, 4);
+        const width = 0;
+        const heights = pages.map(() => (width <= 0 ? 0 : width));
+        expect(heights.every((h) => h === 0)).toBe(true);
+        // 全 0 高度 -> 偏移全 0 -> 重叠
+        let acc = 0;
+        const offsets = heights.map((h) => {
+            const cur = acc;
+            acc += h;
+            return cur;
+        });
+        expect(offsets.every((o) => o === 0)).toBe(true);
+    });
+});

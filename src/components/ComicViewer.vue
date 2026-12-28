@@ -196,7 +196,31 @@ const virtual = useVirtualScroll({
     zoomMode: () => props.zoomMode,
     overscanScreens: 1,
 });
-const useVirtual = computed(() => isScrollMode.value && layout.pageCount.value > 12);
+/*
+ * 是否启用虚拟滚动。
+ * 必须等容器宽度测量完成（containerPx > 0）才启用：
+ * 宽度为 0 时所有页高度算作 0、偏移全为 0，会全部叠在顶部重叠。
+ */
+const useVirtual = computed(
+    () => isScrollMode.value && layout.pageCount.value > 12 && containerPx.value > 0,
+);
+
+/*
+ * 虚拟滚动开关切换时（例如容器宽度短暂为 0、或页数越过阈值），
+ * 会整批卸载/重建 ComicPage，需要清理旧引用并重建 observer，
+ * 否则当前页判定会指向已销毁的节点。
+ */
+watch(useVirtual, async (enabled) => {
+    groupRefs.clear();
+    await nextTick();
+    if (isScrollMode.value) {
+        scrollManager.refreshObserver();
+    }
+    if (enabled) {
+        virtual.measureViewport();
+    }
+});
+
 
 // 翻页模式下的当前页
 const currentPage = ref(0);
@@ -221,7 +245,9 @@ function registerGroupRef(groupIndex: number, el: any) {
     if (node) groupRefs.set(groupIndex, node);
     else groupRefs.delete(groupIndex);
 
-    // 把该组首图索引注册给 scrollManager，供 IntersectionObserver 判定当前页
+    // 把该组首图索引注册给 scrollManager，供 IntersectionObserver 判定当前页。
+    // 卸载（node 为 null）时同样要传 null 清理，否则虚拟/普通渲染切换后
+    // 会残留指向已销毁节点的引用。
     const firstImage = layout.groups.value[groupIndex]?.[0];
     if (firstImage !== undefined) {
         scrollManager.setImageRef(firstImage, node);
