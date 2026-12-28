@@ -20,7 +20,7 @@
                 :is-bookmarked="bookmarked[imageIndex] === true"
                 :aspect-ratio-style="aspectRatioStyle"
                 :zoom-mode="zoomMode"
-                :fill="true"
+                :fill="useFill"
                 @load="$emit('image-load', imageIndex)"
                 @error="$emit('image-error', imageIndex)"
             />
@@ -57,11 +57,32 @@ defineEmits<{
     (e: 'image-error', index: number): void;
 }>();
 
-// 网格单元格比例：auto = 跟随图片自身尺寸
+// 网格模式下始终让 ComicImage 填充格子（格子本身保证有确定比例）
+// 网格模式，或翻页模式的整页视图：都由外部格子决定尺寸
+const useFill = computed(() => props.isGrid || props.isPaged);
+
+/**
+ * 网格格子比例：
+ * - 指定比例时直接使用
+ * - auto 时用该格首图的真实尺寸，保证格子有确定高度，
+ *   避免在 grid/flex 嵌套下高度塌陷成 0
+ */
 const cellStyle = computed<Record<string, any>>(() => {
     if (!props.isGrid) return {};
-    if (props.gridRatio === 'auto') return {};
-    return { aspectRatio: props.gridRatio };
+
+    if (props.gridRatio !== 'auto') {
+        return { aspectRatio: props.gridRatio };
+    }
+
+    // auto：取本格第一张有尺寸的图片
+    for (const imageIndex of props.pageImages) {
+        const img = props.images[imageIndex];
+        if (img?.width && img?.height) {
+            return { aspectRatio: `${img.width} / ${img.height}` };
+        }
+    }
+    // 都没有尺寸信息时用兜底比例，宁可留白也不要塌陷
+    return { aspectRatio: '2 / 3' };
 });
 
 // 翻页模式下网格铺满视口高度
