@@ -5,26 +5,59 @@
         :style="pageStyle"
         :data-page-index="pageIndex"
     >
-        <div
-            v-for="imageIndex in pageImages"
-            :key="images[imageIndex].path"
-            class="page-cell"
-            :style="cellStyle"
-            :data-image-index="imageIndex"
-        >
-            <ComicImage
-                :image="images[imageIndex]"
-                :index="imageIndex"
-                :total-images="images.length"
-                :image-src="loadedImages[imageIndex]"
-                :is-bookmarked="bookmarked[imageIndex] === true"
-                :aspect-ratio-style="aspectRatioStyle"
-                :zoom-mode="zoomMode"
-                :fill="useFill"
-                @load="$emit('image-load', imageIndex)"
-                @error="$emit('image-error', imageIndex)"
-            />
-        </div>
+        <!-- 网格模式：按行组织，行内两格按图片比例分配宽度，向中线聚拢 -->
+        <template v-if="isGrid">
+            <div
+                v-for="(row, rowIndex) in rows"
+                :key="rowIndex"
+                class="grid-row"
+                :style="row.style"
+            >
+                <div
+                    v-for="cell in row.cells"
+                    :key="cell.imageIndex"
+                    class="page-cell"
+                    :style="cell.style"
+                    :data-image-index="cell.imageIndex"
+                >
+                    <ComicImage
+                        :image="images[cell.imageIndex]"
+                        :index="cell.imageIndex"
+                        :total-images="images.length"
+                        :image-src="loadedImages[cell.imageIndex]"
+                        :is-bookmarked="bookmarked[cell.imageIndex] === true"
+                        :aspect-ratio-style="aspectRatioStyle"
+                        :zoom-mode="zoomMode"
+                        :fill="true"
+                        @load="$emit('image-load', cell.imageIndex)"
+                        @error="$emit('image-error', cell.imageIndex)"
+                    />
+                </div>
+            </div>
+        </template>
+
+        <!-- 单图模式 -->
+        <template v-else>
+            <div
+                v-for="imageIndex in pageImages"
+                :key="images[imageIndex].path"
+                class="page-cell is-single"
+                :data-image-index="imageIndex"
+            >
+                <ComicImage
+                    :image="images[imageIndex]"
+                    :index="imageIndex"
+                    :total-images="images.length"
+                    :image-src="loadedImages[imageIndex]"
+                    :is-bookmarked="bookmarked[imageIndex] === true"
+                    :aspect-ratio-style="aspectRatioStyle"
+                    :zoom-mode="zoomMode"
+                    :fill="isPaged"
+                    @load="$emit('image-load', imageIndex)"
+                    @error="$emit('image-error', imageIndex)"
+                />
+            </div>
+        </template>
     </div>
 </template>
 
@@ -57,38 +90,87 @@ defineEmits<{
     (e: 'image-error', index: number): void;
 }>();
 
-// 网格模式下始终让 ComicImage 填充格子（格子本身保证有确定比例）
-// 网格模式，或翻页模式的整页视图：都由外部格子决定尺寸
-const useFill = computed(() => props.isGrid || props.isPaged);
+// 取图片真实宽高比（无尺寸信息时用兜底）
+function ratioOf(imageIndex: number): number {
+    const img = props.images[imageIndex];
+    if (img?.width && img?.height) return img.width / img.height;
+    return 2 / 3;
+}
+
+// 指定比例字符串转数值（auto 返回 null 表示按图片真实比例）
+function presetRatio(): number | null {
+    if (props.gridRatio === 'auto') return null;
+    const [w, h] = props.gridRatio.split(':').map(Number);
+    return w && h ? w / h : null;
+}
 
 /**
- * 网格格子比例：
- * - 指定比例时直接使用
- * - auto 时用该格首图的真实尺寸，保证格子有确定高度，
- *   避免在 grid/flex 嵌套下高度塌陷成 0
+ * 按行分组，每行最多 2 格。
+ * 行内两格用同一高度（由较宽的图片决定），宽度按各自比例分配，
+ * 因此两列内容在中线紧贴，而不是各自在等宽格子里居中留白。
  */
-const cellStyle = computed<Record<string, any>>(() => {
-    if (!props.isGrid) return {};
+const rows = computed(() => {
+    if (!props.isGrid) return [];
 
-    if (props.gridRatio !== 'auto') {
-        return { aspectRatio: props.gridRatio };
-    }
+    const fixed = presetRatio();
+    const total = props.pageImages.length;
+    const result: { style: Record<string, any>; cells: { imageIndex: number; style: Record<string, any> }[] }[] = [];
 
-    // auto：取本格第一张有尺寸的图片
-    for (const imageIndex of props.pageImages) {
-        const img = props.images[imageIndex];
-        if (img?.width && img?.height) {
-            return { aspectRatio: `${img.width} / ${img.height}` };
+    for (let i = 0; i < total; i += 2) {
+        const leftIndex = props.pageImages[i];
+        const rightIndex = props.pageImages[i + 1];
+
+        const leftRatio = fixed ?? ratioOf(leftIndex);
+        const rightRatio = rightIndex !== undefined ? (fixed ?? ratioOf(rightIndex)) : leftRatio;
+
+        // 单张占满整行：行比例即该图比例
+        if (rightIndex === undefined) {
+            result.push({
+                style: { aspectRatio: `${leftRatio}` },
+                cells: [
+                    {
+                        imageIndex: leftIndex,
+                        style: { flex: '1 1 100%' },
+                    },
+                ],
+            });
+            continue;
         }
+
+        /*
+         * 两格等高、宽度按各自比例分配。
+         * 设行高 H，则左宽 = H*L、右宽 = H*R，两者之和 = 行宽 W，
+         * 推出 W / H = L + R，所以行的宽高比应等于两比例之和。
+         * 这样两格都能完整显示且无留白，内容紧贴中线。
+         */
+        const sum = leftRatio + rightRatio;
+        result.push({
+            style: { aspectRatio: `${sum}` },
+            cells: [
+                {
+                    imageIndex: leftIndex,
+                    style: { flex: `0 0 ${(leftRatio / sum) * 100}%` },
+                },
+                {
+                    imageIndex: rightIndex,
+                    style: { flex: `0 0 ${(rightRatio / sum) * 100}%` },
+                },
+            ],
+        });
     }
-    // 都没有尺寸信息时用兜底比例，宁可留白也不要塌陷
-    return { aspectRatio: '2 / 3' };
+
+    return result;
 });
 
-// 翻页模式下网格铺满视口高度
+// 翻页模式下网格铺满视口，行高均分
 const pageStyle = computed<Record<string, any>>(() => {
     if (!props.isPaged) return {};
-    return { height: '100%' };
+    const style: Record<string, any> = { height: '100%' };
+    if (props.isGrid) {
+        const rowCount = Math.max(1, Math.ceil(props.pageImages.length / 2));
+        style.gridTemplateRows = `repeat(${rowCount}, 1fr)`;
+    }
+    return style;
 });
 </script>
 
@@ -100,48 +182,60 @@ const pageStyle = computed<Record<string, any>>(() => {
     align-items: center;
 }
 
-/* ============ 网格模式：固定 2 列（宽只分两份） ============ */
+/*
+ * 网格模式：纵向排列若干行，每行内部用 flex 排两格。
+ * 行的 aspect-ratio 决定行高，格子的 flex-basis 按图片比例分配宽度，
+ * 两格宽度之和恰为行宽，内容自然在中线贴合。
+ */
 .comic-page.is-grid {
     display: grid;
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: 1fr;
     gap: 2px;
     align-items: start;
+    width: 100%;
 }
 
-/* 日漫：从右到左填充网格（2 列时第 1 张在右） */
-.comic-page.is-grid.rtl {
-    direction: rtl;
+.grid-row {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    gap: 0;
 }
 
-/* rtl 下图片本身不镜像 */
-.comic-page.is-grid.rtl :deep(.comic-image) {
-    direction: ltr;
+/* 日漫：从右到左 */
+.comic-page.is-grid.rtl .grid-row {
+    flex-direction: row-reverse;
 }
 
 .page-cell {
     position: relative;
-    width: 100%;
     min-width: 0;
     min-height: 0;
     display: flex;
+    overflow: hidden;
+}
+
+.grid-row .page-cell {
+    height: 100%;
 }
 
 /* 非网格时（单图）：让 ComicImage 自己决定盒子 */
-.comic-page:not(.is-grid) .page-cell {
+.page-cell.is-single {
     display: block;
+    width: 100%;
 }
 
-/* 翻页模式：单图/网格都铺满视口 */
+/* 翻页模式：整页铺满视口 */
 .comic-page.is-paged {
     height: 100%;
     justify-content: center;
 }
 
-.comic-page.is-paged .page-cell {
+.comic-page.is-paged .grid-row {
     height: 100%;
 }
 
-.comic-page.is-paged:not(.is-grid) .page-cell {
+.comic-page.is-paged .page-cell.is-single {
     height: 100%;
 }
 </style>
