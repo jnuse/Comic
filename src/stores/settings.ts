@@ -9,6 +9,7 @@ import type {
   AspectRatio,
   ReadingMode,
   PageTurnMode,
+  GridRatio,
 } from "../types";
 import { defaultSettings } from "../types";
 import { usePreferredDark, useDebounceFn } from "@vueuse/core";
@@ -109,11 +110,7 @@ export const useSettingsStore = defineStore("settings", () => {
   // 设置阅读模式（原始/日漫/国漫/韩漫）
   function setReadingMode(mode: ReadingMode) {
     settings.value.readingMode = mode;
-    // 韩漫只支持从上到下，强制瀑布流
-    if (mode === "webtoon") {
-      settings.value.pageTurnMode = "scroll";
-    }
-    // 日漫/国漫翻页时，每页张数需为偶数且至少 2
+    // 每页张数需为偶数且至少 2
     if (settings.value.imagesPerPage < 2) {
       settings.value.imagesPerPage = 2;
     }
@@ -122,10 +119,6 @@ export const useSettingsStore = defineStore("settings", () => {
 
   // 设置翻页方式（瀑布流/翻页）
   function setPageTurnMode(mode: PageTurnMode) {
-    // 韩漫不支持翻页
-    if (settings.value.readingMode === "webtoon" && mode === "paged") {
-      return;
-    }
     settings.value.pageTurnMode = mode;
     saveSettings();
   }
@@ -134,6 +127,12 @@ export const useSettingsStore = defineStore("settings", () => {
   function setImagesPerPage(count: number) {
     const even = Math.max(2, Math.round(count / 2) * 2);
     settings.value.imagesPerPage = Math.min(16, even);
+    saveSettings();
+  }
+
+  // 设置网格单元格比例
+  function setGridRatio(ratio: GridRatio) {
+    settings.value.gridRatio = ratio;
     saveSettings();
   }
 
@@ -178,5 +177,6 @@ export const useSettingsStore = defineStore("settings", () => {
     setReadingMode,
     setPageTurnMode,
     setImagesPerPage,
+    setGridRatio,
   };
 });

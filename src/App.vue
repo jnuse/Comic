@@ -195,6 +195,7 @@ onMounted(async () => {
             :reading-mode="settings.readingMode"
             :page-turn-mode="settings.pageTurnMode"
             :images-per-page="settings.imagesPerPage"
+            :grid-ratio="settings.gridRatio"
             @close="handleCloseReader"
             @zoom-in="handleZoomIn"
             @zoom-out="handleZoomOut"

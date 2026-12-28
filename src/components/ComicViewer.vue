@@ -13,15 +13,15 @@
             <span>加载中...</span>
         </div>
 
-        <!-- 瀑布流：按页容器纵向排列 -->
+        <!-- 瀑布流：按网格块纵向连续排列 -->
         <div v-if="isScrollMode" class="images-container" :style="{ width: containerWidth }">
             <ComicPage
-                v-for="(pageImages, pageIndex) in layout.pages.value"
-                :key="pageIndex"
-                :ref="(el: any) => registerPageRef(pageIndex, el)"
+                v-for="(groupImages, groupIndex) in layout.groups.value"
+                :key="groupIndex"
+                :ref="(el: any) => registerGroupRef(groupIndex, el)"
                 :images="images"
-                :page-images="pageImages"
-                :page-index="pageIndex"
+                :page-images="groupImages"
+                :page-index="groupIndex"
                 :loaded-images="imageLoader.loadedImages.value"
                 :bookmarked="bookmarkedMap"
                 :aspect-ratio-style="aspectRatioStyle"
@@ -29,6 +29,7 @@
                 :is-grid="layout.effectivePerPage.value > 1"
                 :is-right-to-left="layout.isRightToLeft.value"
                 :is-paged="false"
+                :grid-ratio="gridRatio"
                 @image-load="handleImageLoad"
                 @image-error="handleImageError"
             />
@@ -49,6 +50,7 @@
                 :is-grid="layout.effectivePerPage.value > 1"
                 :is-right-to-left="layout.isRightToLeft.value"
                 :is-paged="true"
+                :grid-ratio="gridRatio"
                 @image-load="handleImageLoad"
                 @image-error="handleImageError"
             />
@@ -80,7 +82,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue';
-import type { ImageInfo, ZoomMode, AspectRatio, ReadingMode, PageTurnMode } from '../types';
+import type { ImageInfo, ZoomMode, AspectRatio, ReadingMode, PageTurnMode, GridRatio } from '../types';
 import { useBookmarkStore } from '../stores';
 import { useImageLoader } from '../composables/useImageLoader';
 import { useScrollManager } from '../composables/useScrollManager';
@@ -104,6 +106,7 @@ const props = defineProps<{
     readingMode: ReadingMode;
     pageTurnMode: PageTurnMode;
     imagesPerPage: number;
+    gridRatio: GridRatio;
 }>();
 
 const emit = defineEmits<{
@@ -149,23 +152,28 @@ const bookmarkedMap = computed<Record<number, boolean>>(() => {
     return map;
 });
 
-// 页容器引用（瀑布流模式下用于滚动定位）
-const pageRefs = new Map<number, HTMLElement>();
-function registerPageRef(pageIndex: number, el: any) {
+// 瀑布流下的网格块引用
+const groupRefs = new Map<number, HTMLElement>();
+function registerGroupRef(groupIndex: number, el: any) {
     const node: HTMLElement | null = el?.$el ?? null;
-    if (node) pageRefs.set(pageIndex, node);
-    else pageRefs.delete(pageIndex);
+    if (node) groupRefs.set(groupIndex, node);
+    else groupRefs.delete(groupIndex);
 
-    // 把该页首图索引注册给 scrollManager，供 IntersectionObserver 判定当前页
-    const firstImage = layout.pages.value[pageIndex]?.[0];
+    // 把该组首图索引注册给 scrollManager，供 IntersectionObserver 判定当前页
+    const firstImage = layout.groups.value[groupIndex]?.[0];
     if (firstImage !== undefined) {
         scrollManager.setImageRef(firstImage, node);
     }
 }
 
-// 图片索引 -> 页索引（用于把当前图片映射到翻页位置）
+// 图片索引 -> 页索引（翻页模式用）
 function pageOfImage(imageIndex: number): number {
     return layout.imageToPage.value[imageIndex] ?? 0;
+}
+
+// 图片索引 -> 组索引（瀑布流模式用）
+function groupOfImage(imageIndex: number): number {
+    return layout.imageToGroup.value[imageIndex] ?? 0;
 }
 
 // 等第一张图加载完（替代轮询 setInterval）
@@ -184,10 +192,13 @@ async function waitFirstImage(totalImages: number) {
 // 触发懒加载的函数
 function triggerLazyLoad() {
     const currentIndex = scrollManager.currentImageIndex.value;
-    if (currentIndex !== null && currentIndex !== undefined && !scrollManager.isZooming.value) {
-        if (isDev) console.log('[懒加载触发] 滚动结束，当前图片:', currentIndex);
-        imageLoader.preloadRange(currentIndex, props.preloadCount, props.images.length);
-    }
+    if (currentIndex === null || currentIndex === undefined) return;
+    if (scrollManager.isZooming.value) return;
+    if (isDev) console.log('[懒加载触发] 滚动结束，当前图片:', currentIndex);
+
+    // 瀑布流 + 网格时，保护当前整块，避免同块其它图被淘汰
+    const protect = layout.groups.value[groupOfImage(currentIndex)] ?? [];
+    imageLoader.preloadRange(currentIndex, props.preloadCount, props.images.length, false, protect);
 }
 
 // 监听缩放变化
@@ -263,14 +274,17 @@ const aspectRatioStyle = computed(() => {
 });
 
 // 当前页码（0-based）：翻页模式用页索引，瀑布流用图片索引
+// 当前"单元"在两种模式下都统一成图片索引：
+// - 瀑布流：就是滚动到的那张图
+// - 翻页：当前页的首图
 const currentIndex = computed(() =>
-    isScrollMode.value ? scrollManager.currentImageIndex.value : currentPage.value,
+    isScrollMode.value
+        ? scrollManager.currentImageIndex.value
+        : (layout.pages.value[currentPage.value]?.[0] ?? 0),
 );
 
-// 总页数：翻页模式用页数，瀑布流用图片数
-const totalUnits = computed(() =>
-    isScrollMode.value ? props.images.length : layout.pageCount.value,
-);
+// 总单元数：一律用图片总数，这样在两种模式下都可跨模式跳转
+const totalUnits = computed(() => props.images.length);
 
 const progressPercent = computed(() => {
     if (totalUnits.value === 0) return 0;
@@ -301,6 +315,11 @@ function handlePrevPage() {
         goToPage(currentPage.value - 1);
         return;
     }
+    // 瀑布流：有网格时按整个网格块翻，否则按单图翻
+    if (layout.effectivePerPage.value > 1) {
+        scrollToGroup(groupOfImage(scrollManager.currentImageIndex.value) - 1);
+        return;
+    }
     scrollManager.goToPrevPage(() => {
         triggerLazyLoad();
     });
@@ -311,9 +330,23 @@ function handleNextPage() {
         goToPage(currentPage.value + 1);
         return;
     }
+    if (layout.effectivePerPage.value > 1) {
+        scrollToGroup(groupOfImage(scrollManager.currentImageIndex.value) + 1);
+        return;
+    }
     scrollManager.goToNextPage(props.images.length, () => {
         triggerLazyLoad();
     });
+}
+
+// 瀑布流下滚动到指定网格块
+function scrollToGroup(groupIndex: number) {
+    const max = Math.max(0, layout.groups.value.length - 1);
+    const target = Math.max(0, Math.min(max, groupIndex));
+    const firstImage = layout.groups.value[target]?.[0];
+    if (firstImage === undefined) return;
+    scrollManager.scrollToImage(firstImage);
+    setTimeout(() => triggerLazyLoad(), 120);
 }
 
 // 翻页模式下切页
@@ -323,9 +356,10 @@ function goToPage(page: number) {
     if (target === currentPage.value) return;
     currentPage.value = target;
     emit('image-change', layout.pages.value[target]?.[0] ?? 0);
-    // 预加载目标页附近的图片
-    const firstImage = layout.pages.value[target]?.[0] ?? 0;
-    imageLoader.preloadRange(firstImage, props.preloadCount, props.images.length, true);
+    // 预加载目标页附近的图片，并保护本页所有图片不被淘汰
+    const pageImages = layout.pages.value[target] ?? [];
+    const firstImage = pageImages[0] ?? 0;
+    imageLoader.preloadRange(firstImage, props.preloadCount, props.images.length, true, pageImages);
 }
 
 // 跳转到指定页（工具栏传入的是图片索引，需换算）
@@ -372,7 +406,8 @@ async function restoreProgress() {
     const result = await scrollManager.restoreProgress(
         async (index) => {
             // 触发预加载（后台异步执行），并等待目标图片加载完成
-            imageLoader.preloadRange(index, props.preloadCount, props.images.length, true);
+            const protect = layout.pages.value[pageOfImage(index)] ?? [];
+            imageLoader.preloadRange(index, props.preloadCount, props.images.length, true, protect);
             await imageLoader.waitForImage(index, props.images.length);
         }
     );

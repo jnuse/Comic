@@ -87,6 +87,16 @@ export type ReadingMode = "original" | "manga" | "manhua" | "webtoon";
 // paged:  翻页（整页切换）
 export type PageTurnMode = "scroll" | "paged";
 
+// 网格单元格比例
+// auto 为跟随图片自身尺寸，其余为固定比例
+export type GridRatio =
+  | "auto"
+  | "3:4"
+  | "9:16"
+  | "1:1"
+  | "4:3"
+  | "16:9";
+
 // 图片比例预设
 export type AspectRatio =
   | "auto"
@@ -110,6 +120,7 @@ export interface Settings {
   readingMode: ReadingMode;
   pageTurnMode: PageTurnMode;
   imagesPerPage: number;
+  gridRatio: GridRatio;
 }
 
 // 打开的目录
@@ -139,4 +150,5 @@ export const defaultSettings: Settings = {
   readingMode: "original",
   pageTurnMode: "scroll",
   imagesPerPage: 2,
+  gridRatio: "auto",
 };

@@ -2,12 +2,14 @@
     <div
         class="comic-page"
         :class="{ 'is-grid': isGrid, 'rtl': isRightToLeft, 'is-paged': isPaged }"
+        :style="pageStyle"
         :data-page-index="pageIndex"
     >
         <div
             v-for="imageIndex in pageImages"
             :key="images[imageIndex].path"
             class="page-cell"
+            :style="cellStyle"
             :data-image-index="imageIndex"
         >
             <ComicImage
@@ -18,7 +20,7 @@
                 :is-bookmarked="bookmarked[imageIndex] === true"
                 :aspect-ratio-style="aspectRatioStyle"
                 :zoom-mode="zoomMode"
-                :fill="isGrid"
+                :fill="true"
                 @load="$emit('image-load', imageIndex)"
                 @error="$emit('image-error', imageIndex)"
             />
@@ -27,10 +29,11 @@
 </template>
 
 <script setup lang="ts">
-import type { ImageInfo, ZoomMode } from '../types';
+import { computed } from 'vue';
+import type { ImageInfo, ZoomMode, GridRatio } from '../types';
 import ComicImage from './ComicImage.vue';
 
-defineProps<{
+const props = defineProps<{
     images: ImageInfo[];
     /** 本页包含的图片索引 */
     pageImages: number[];
@@ -45,12 +48,27 @@ defineProps<{
     isRightToLeft: boolean;
     /** 是否为翻页模式的整页视图 */
     isPaged: boolean;
+    /** 网格单元格比例 */
+    gridRatio: GridRatio;
 }>();
 
 defineEmits<{
     (e: 'image-load', index: number): void;
     (e: 'image-error', index: number): void;
 }>();
+
+// 网格单元格比例：auto = 跟随图片自身尺寸
+const cellStyle = computed<Record<string, any>>(() => {
+    if (!props.isGrid) return {};
+    if (props.gridRatio === 'auto') return {};
+    return { aspectRatio: props.gridRatio };
+});
+
+// 翻页模式下网格铺满视口高度
+const pageStyle = computed<Record<string, any>>(() => {
+    if (!props.isPaged) return {};
+    return { height: '100%' };
+});
 </script>
 
 <style scoped>
@@ -61,12 +79,12 @@ defineEmits<{
     align-items: center;
 }
 
-/* ============ 网格模式（日漫/国漫 多图拼页） ============ */
+/* ============ 网格模式：固定 2 列（宽只分两份） ============ */
 .comic-page.is-grid {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
     gap: 2px;
-    align-items: stretch;
+    align-items: start;
 }
 
 /* 日漫：从右到左填充网格（2 列时第 1 张在右） */
@@ -83,37 +101,26 @@ defineEmits<{
     position: relative;
     width: 100%;
     min-width: 0;
+    min-height: 0;
     display: flex;
 }
 
-/* 网格单元格：高度用网格行高确定，避免图片/占位符切换引起跳动 */
-.comic-page.is-grid .page-cell {
-    min-height: 0;
-    min-width: 0;
+/* 非网格时（单图）：让 ComicImage 自己决定盒子 */
+.comic-page:not(.is-grid) .page-cell {
+    display: block;
 }
 
-/* 瀑布流网格：用固定比例的格子保证高度稳定，图片 contain 不变形 */
-.comic-page.is-grid:not(.is-paged) .page-cell {
-    aspect-ratio: 3 / 4;
-}
-
-.comic-page.is-grid:not(.is-paged) .page-cell :deep(.image-wrapper) {
-    height: 100%;
-}
-
-/* ============ 翻页模式的整页视图 ============ */
+/* 翻页模式：单图/网格都铺满视口 */
 .comic-page.is-paged {
     height: 100%;
     justify-content: center;
 }
 
-.comic-page.is-paged.is-grid {
+.comic-page.is-paged .page-cell {
     height: 100%;
 }
 
-.comic-page.is-paged.is-grid .page-cell {
+.comic-page.is-paged:not(.is-grid) .page-cell {
     height: 100%;
-    aspect-ratio: auto;
-    min-height: 0;
 }
 </style>

@@ -50,7 +50,6 @@
                 <div class="setting-options">
                     <button v-for="option in pageTurnOptions" :key="option.value" class="option-btn"
                         :class="{ active: settings.pageTurnMode === option.value }"
-                        :disabled="option.value === 'paged' && settings.readingMode === 'webtoon'"
                         @click="settingsStore.setPageTurnMode(option.value)">
                         {{ option.label }}
                     </button>
@@ -58,7 +57,7 @@
                 <p class="setting-hint">{{ pageTurnHint }}</p>
             </div>
 
-            <!-- 每页张数（仅日漫/国漫 + 翻页） -->
+            <!-- 每页张数（日漫/国漫，瀑布流与翻页都生效） -->
             <div class="setting-group" v-if="showImagesPerPage">
                 <label class="setting-label">每页图片张数</label>
                 <div class="slider-group">
@@ -66,7 +65,16 @@
                         @input="handleImagesPerPageChange" class="preload-slider" />
                     <span class="preload-value">{{ settings.imagesPerPage }} 张</span>
                 </div>
-                <p class="setting-hint">必须为偶数，例如 4 张即为四宫格一页</p>
+                <p class="setting-hint">必须为偶数，每行固定 2 张</p>
+
+                <label class="setting-label" style="margin-top: 16px">网格格子比例</label>
+                <div class="setting-options">
+                    <button v-for="option in gridRatioOptions" :key="option.value" class="option-btn"
+                        :class="{ active: settings.gridRatio === option.value }"
+                        @click="settingsStore.setGridRatio(option.value)">
+                        {{ option.label }}
+                    </button>
+                </div>
             </div>
 
             <!-- 图片宽高比 -->
@@ -132,7 +140,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useSettingsStore } from '../stores';
-import type { Theme, ZoomMode, ReaderMode, AspectRatio, ReadingMode, PageTurnMode } from '../types';
+import type { Theme, ZoomMode, ReaderMode, AspectRatio, ReadingMode, PageTurnMode, GridRatio } from '../types';
 
 defineEmits<{
     (e: 'close'): void;
@@ -154,6 +162,15 @@ const comicTypeOptions: { value: ReadingMode; label: string }[] = [
     { value: 'webtoon', label: '韩漫' },
 ];
 
+const gridRatioOptions: { value: GridRatio; label: string }[] = [
+    { value: 'auto', label: '跟随图片' },
+    { value: '3:4', label: '3:4' },
+    { value: '9:16', label: '9:16' },
+    { value: '1:1', label: '1:1' },
+    { value: '4:3', label: '4:3' },
+    { value: '16:9', label: '16:9' },
+];
+
 const pageTurnOptions: { value: PageTurnMode; label: string }[] = [
     { value: 'scroll', label: '瀑布流' },
     { value: 'paged', label: '翻页' },
@@ -172,20 +189,15 @@ const comicTypeHint = computed(() => {
     }
 });
 
-const pageTurnHint = computed(() => {
-    if (settings.value.readingMode === 'webtoon') {
-        return '韩漫仅支持瀑布流';
-    }
-    return settings.value.pageTurnMode === 'paged'
+const pageTurnHint = computed(() =>
+    settings.value.pageTurnMode === 'paged'
         ? '整页切换，可用方向键翻页'
-        : '连续纵向滚动';
-});
+        : '连续纵向滚动',
+);
 
-// 仅日漫/国漫的翻页模式才显示每页张数
+// 日漫/国漫在瀑布流与翻页下都可设置每页张数
 const showImagesPerPage = computed(
-    () =>
-        settings.value.pageTurnMode === 'paged' &&
-        (settings.value.readingMode === 'manga' || settings.value.readingMode === 'manhua'),
+    () => settings.value.readingMode === 'manga' || settings.value.readingMode === 'manhua',
 );
 
 function handleImagesPerPageChange(event: Event) {

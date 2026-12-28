@@ -86,6 +86,8 @@ pub struct Settings {
     pub page_turn_mode: String, // "scroll" | "paged"
     #[serde(rename = "imagesPerPage", default = "default_images_per_page")]
     pub images_per_page: u32, // 偶数，>= 2
+    #[serde(rename = "gridRatio", default = "default_grid_ratio")]
+    pub grid_ratio: String, // "auto" | "3:4" | "9:16" | "1:1" | "4:3" | "16:9"
 }
 
 fn default_reading_mode() -> String {
@@ -98,6 +100,10 @@ fn default_page_turn_mode() -> String {
 
 fn default_images_per_page() -> u32 {
     2
+}
+
+fn default_grid_ratio() -> String {
+    "auto".to_string()
 }
 
 fn default_reader_mode() -> String {
@@ -130,6 +136,7 @@ impl Default for Settings {
             reading_mode: "original".to_string(),
             page_turn_mode: "scroll".to_string(),
             images_per_page: 2,
+            grid_ratio: "auto".to_string(),
         }
     }
 }
