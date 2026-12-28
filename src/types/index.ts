@@ -52,8 +52,6 @@ export interface ReadingProgress {
   scrollPosition: number;
   offsetRatio?: number; // 页内偏移比例（0-1），比像素更稳定
   lastReadTime: number;
-  zoomMode?: ZoomMode;
-  customZoom?: number;
 }
 
 // 书签

@@ -37,14 +37,6 @@ pub struct ReadingProgress {
     pub offset_ratio: Option<f64>,
     #[serde(rename = "lastReadTime")]
     pub last_read_time: u64,
-    #[serde(rename = "zoomMode", default = "default_zoom_mode")]
-    pub zoom_mode: Option<String>,
-    #[serde(rename = "customZoom", default)]
-    pub custom_zoom: Option<f64>,
-}
-
-fn default_zoom_mode() -> Option<String> {
-    None
 }
 
 /// 书签
@@ -418,4 +410,49 @@ pub fn remove_opened_directory(app: &AppHandle, cache: &AppDataCache, path: &str
 pub fn get_opened_directories(app: &AppHandle, cache: &AppDataCache) -> Result<Vec<OpenedDirectory>, String> {
     let data = load_app_data(app, cache)?;
     Ok(data.opened_directories)
+}
+
+/// 清理孤儿数据：漫画文件/目录已不存在的进度与书签。
+///
+/// 数据随漫画的生命周期存在：漫画本身被删除或移动后，
+/// 对应的进度与书签就没有意义，启动时顺带清理。
+/// 返回 (清理的进度数, 清理的书签数)。
+pub fn prune_orphan_data(
+    app: &AppHandle,
+    cache: &AppDataCache,
+) -> Result<(usize, usize), String> {
+    let exists = |path: &str| std::path::Path::new(path).exists();
+
+    // 1) 进度：独立文件中按 comicPath 过滤
+    let removed_progress = {
+        let _io = io_lock().lock().map_err(|e| format!("锁获取失败: {}", e))?;
+        let map = read_progress_file(app)?;
+        let before = map.len();
+        let kept: HashMap<String, ReadingProgress> = map
+            .into_iter()
+            .filter(|(path, _)| exists(path))
+            .collect();
+        let removed = before - kept.len();
+        if removed > 0 {
+            write_progress_file(app, &kept)?;
+        }
+        removed
+    };
+
+    // 2) 书签
+    let mut data = load_app_data(app, cache)?;
+    let before_bookmarks = data.bookmarks.len();
+    data.bookmarks.retain(|b| exists(&b.comic_path));
+    let removed_bookmarks = before_bookmarks - data.bookmarks.len();
+
+    // 3) 打开目录中也不存在的记录
+    let before_dirs = data.opened_directories.len();
+    data.opened_directories.retain(|d| exists(&d.path));
+    let removed_dirs = before_dirs - data.opened_directories.len();
+
+    if removed_bookmarks > 0 || removed_dirs > 0 {
+        save_app_data(app, cache, &data)?;
+    }
+
+    Ok((removed_progress, removed_bookmarks))
 }

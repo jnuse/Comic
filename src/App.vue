@@ -7,7 +7,7 @@ import ThemeToggle from './components/ThemeToggle.vue';
 import BookmarksPanel from './components/BookmarksPanel.vue';
 import SettingsPanel from './components/SettingsPanel.vue';
 import { useComicStore, useSettingsStore, useBookmarkStore } from './stores';
-import type { FileNode, Bookmark, ZoomMode } from './types';
+import type { FileNode, Bookmark } from './types';
 
 // Stores
 const comicStore = useComicStore();
@@ -89,11 +89,6 @@ function handleZoomOut() {
   }
 }
 
-function handleRestoreZoom(zoomMode: string, customZoom: number) {
-  settingsStore.setZoomMode(zoomMode as ZoomMode);
-  settingsStore.setCustomZoom(customZoom);
-}
-
 function handleBookmarkSelect(bookmark: Bookmark) {
   // 待跳转页码交给 ComicViewer（ready 后执行）
   pendingJumpIndex.value = bookmark.imageIndex;
@@ -136,6 +131,9 @@ onMounted(async () => {
 
   // 加载书签
   await bookmarkStore.loadBookmarks();
+
+  // 清理已失效的进度与书签（漫画文件被删除或移动后不再保留其数据）
+  await bookmarkStore.pruneOrphans();
 
   // 加载已保存的目录树
   await comicStore.loadSavedDirectories();
@@ -200,7 +198,6 @@ onMounted(async () => {
             @zoom-in="handleZoomIn"
             @zoom-out="handleZoomOut"
             @toggle-fullscreen="toggleFullscreen"
-            @restore-zoom="handleRestoreZoom"
             @image-change="applyPendingJump"
             @ready="handleViewerReady"
           />

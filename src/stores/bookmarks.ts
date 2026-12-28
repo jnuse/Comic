@@ -38,6 +38,27 @@ export const useBookmarkStore = defineStore("bookmark", () => {
     }
   }
 
+  /**
+   * 清理孤儿数据：漫画文件/目录已不存在的进度与书签。
+   * 数据随漫画的生命周期存在，启动时调用一次即可。
+   */
+  async function pruneOrphans() {
+    try {
+      const [removedProgress, removedBookmarks] = await invoke<[number, number]>(
+        "cmd_prune_orphan_data",
+      );
+      if (removedProgress > 0 || removedBookmarks > 0) {
+        console.info(
+          `[清理] 移除失效进度 ${removedProgress} 条，失效书签 ${removedBookmarks} 条`,
+        );
+        // 同步内存中的书签列表
+        await loadBookmarks();
+      }
+    } catch (e) {
+      console.error("清理孤儿数据失败:", e);
+    }
+  }
+
   // 添加书签
   async function addBookmark(
     comicPath: string,
@@ -116,6 +137,7 @@ export const useBookmarkStore = defineStore("bookmark", () => {
     isLoading,
     // 方法
     loadBookmarks,
+    pruneOrphans,
     addBookmark,
     removeBookmark,
     getComicBookmarks,
@@ -131,12 +153,15 @@ export const useProgressStore = defineStore("progress", () => {
   const progressMap = ref<Record<string, ReadingProgress>>({});
 
   // 保存进度
+  /**
+   * 保存阅读进度。
+   * 只记录"这本书看到哪"，不含缩放等阅读器设置
+   * （缩放属于全局设置，换书不应改变）。
+   */
   async function saveProgress(
     comicPath: string,
     imageIndex: number,
     scrollPosition: number,
-    zoomMode?: string,
-    customZoom?: number,
     offsetRatio?: number,
   ) {
     const progress: ReadingProgress = {
@@ -145,8 +170,6 @@ export const useProgressStore = defineStore("progress", () => {
       scrollPosition,
       offsetRatio,
       lastReadTime: Date.now(),
-      zoomMode: zoomMode as ReadingProgress['zoomMode'],
-      customZoom,
     };
 
     try {

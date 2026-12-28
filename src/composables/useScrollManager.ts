@@ -2,7 +2,6 @@ import { ref, nextTick, toValue } from 'vue';
 import type { MaybeRefOrGetter } from 'vue';
 import { useDebounceFn } from '@vueuse/core';
 import { useProgressStore } from '../stores';
-import type { ZoomMode } from '../types';
 
 export function useScrollManager(comicPath: MaybeRefOrGetter<string>) {
     const progressStore = useProgressStore();
@@ -118,24 +117,22 @@ export function useScrollManager(comicPath: MaybeRefOrGetter<string>) {
         return Math.min(1, Math.max(0, offset / m.height));
     }
 
-    // 防抖保存进度
-    const debouncedSaveProgress = useDebounceFn((zoomMode: ZoomMode, customZoom: number) => {
+    // 防抖保存进度（只记录阅读位置，缩放属于全局设置不写入进度）
+    const debouncedSaveProgress = useDebounceFn(() => {
         progressStore.saveProgress(
             currentComicPath(),
             currentImageIndex.value,
             scrollPosition,
-            zoomMode,
-            customZoom,
             computeOffsetRatio(),
         );
     }, 500);
 
     // 处理滚动，返回当前图片索引（已变化时）以免调用方再算一次
-    function handleScroll(zoomMode: ZoomMode, customZoom: number): number | null {
+    function handleScroll(): number | null {
         if (!viewerRef.value) return null;
         scrollPosition = viewerRef.value.scrollTop;
         const changedIndex = updateCurrentImageIndex();
-        debouncedSaveProgress(zoomMode, customZoom);
+        debouncedSaveProgress();
         return changedIndex;
     }
 
@@ -182,13 +179,12 @@ export function useScrollManager(comicPath: MaybeRefOrGetter<string>) {
                 const target = m.top + m.height * progress.offsetRatio;
                 await scrollToPosition(target);
                 scrollPosition = target;
-                return { zoomMode: progress.zoomMode, customZoom: progress.customZoom };
+                return;
             }
         }
 
         await scrollToPosition(progress.scrollPosition);
         scrollPosition = progress.scrollPosition;
-        return { zoomMode: progress.zoomMode, customZoom: progress.customZoom };
     }
 
     // 上一页

@@ -11,6 +11,7 @@ use storage::{
     add_bookmark, remove_bookmark, get_bookmarks,
     save_settings, get_settings,
     save_opened_directory, remove_opened_directory, get_opened_directories,
+    prune_orphan_data,
 };
 use zip_handler::{ZipCache, ZipImageInfo, get_zip_image_list, read_zip_image_bytes};
 use tauri::AppHandle;
@@ -164,6 +165,15 @@ async fn cmd_load_app_data(app: AppHandle, cache: tauri::State<'_, AppDataCache>
         .map_err(|e| format!("任务执行失败: {}", e))?
 }
 
+/// 清理孤儿数据：漫画已不存在的进度与书签
+#[tauri::command]
+async fn cmd_prune_orphan_data(app: AppHandle, cache: tauri::State<'_, AppDataCache>) -> Result<(usize, usize), String> {
+    let cache = cache.inner().clone();
+    tokio::task::spawn_blocking(move || prune_orphan_data(&app, &cache))
+        .await
+        .map_err(|e| format!("任务执行失败: {}", e))?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -191,6 +201,7 @@ pub fn run() {
             cmd_remove_opened_directory,
             cmd_get_opened_directories,
             cmd_load_app_data,
+            cmd_prune_orphan_data,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

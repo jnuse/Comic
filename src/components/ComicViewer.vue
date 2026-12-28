@@ -150,7 +150,6 @@ const emit = defineEmits<{
     (e: 'zoom-out'): void;
     (e: 'toggle-fullscreen'): void;
     (e: 'image-change', index: number): void;
-    (e: 'restore-zoom', zoomMode: string, customZoom: number): void;
     (e: 'ready'): void;
 }>();
 
@@ -585,8 +584,6 @@ function goToPage(page: number) {
         props.comicPath,
         firstImage,
         0, // 翻页无滚动位置
-        props.zoomMode,
-        props.customZoom,
         0, // 页内偏移固定为顶部
     );
 }
@@ -639,7 +636,7 @@ function handleScroll() {
         scrollRafId = null;
         // 驱动虚拟滚动更新可视区
         virtual.onScroll();
-        const newIndex = scrollManager.handleScroll(props.zoomMode, props.customZoom);
+        const newIndex = scrollManager.handleScroll();
         if (newIndex !== null) {
             emit('image-change', newIndex);
         }
@@ -673,8 +670,6 @@ function schedulePagedProgressSave() {
             props.comicPath,
             firstImage,
             el.scrollTop,
-            props.zoomMode,
-            props.customZoom,
             ratio,
         );
     }, 500);
@@ -732,9 +727,6 @@ async function restoreProgress() {
                 el.scrollTop = ratio > 0 ? height * ratio : progress.scrollPosition;
             }
 
-            if (progress.zoomMode && progress.customZoom !== undefined) {
-                emit('restore-zoom', progress.zoomMode, progress.customZoom);
-            }
         }
         return;
     }
@@ -750,7 +742,7 @@ async function restoreProgress() {
         }
     }
 
-    const result = await scrollManager.restoreProgress(
+    await scrollManager.restoreProgress(
         async (index) => {
             // 触发预加载（后台异步执行），并等待目标图片加载完成
             const targetPage = pageOfImage(index);
@@ -763,10 +755,6 @@ async function restoreProgress() {
             await imageLoader.waitForImage(index, props.images.length);
         }
     );
-
-    if (result?.zoomMode && result.customZoom !== undefined) {
-        emit('restore-zoom', result.zoomMode, result.customZoom);
-    }
 
 }
 
