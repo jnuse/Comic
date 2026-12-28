@@ -352,6 +352,11 @@ function handleCustomAspectHeightChange(event: Event) {
     border-color: var(--primary-color);
 }
 
+/* 深色主题的 --primary-color 是亮蓝，白字对比度仅 2.54，改用深色文字 */
+.dark .option-btn.active {
+    color: #0b1220;
+}
+
 .slider-group {
     display: flex;
     align-items: center;

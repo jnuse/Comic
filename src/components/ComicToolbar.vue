@@ -129,6 +129,28 @@ function cancelEditPage() {
     border-radius: 24px;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
     z-index: 50;
+    /*
+     * 窄窗口保护：
+     * translateX(-50%) 居中后若内容比视口宽，左侧会溢出到屏幕外且无法滚动。
+     * 限制最大宽度并允许内部收缩，小屏时自动收紧间距。
+     */
+    max-width: calc(100vw - 24px);
+    box-sizing: border-box;
+    flex-wrap: nowrap;
+}
+
+@media (max-width: 720px) {
+    .floating-toolbar {
+        gap: 6px;
+        padding: 6px 10px;
+        bottom: 12px;
+    }
+
+    .floating-toolbar .toolbar-btn {
+        width: 30px;
+        height: 30px;
+        font-size: 15px;
+    }
 }
 
 .progress-info {

@@ -12,7 +12,8 @@
     "tauri": "tauri",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "node e2e/e2e.mjs"
+    "test:e2e": "node e2e/e2e.mjs",
+    "test:e2e:shot": "node e2e/screenshot.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.13.0",

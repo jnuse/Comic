@@ -366,6 +366,20 @@ body {
   color: var(--text-color);
   transition: background-color 0.3s, color 0.3s;
 }
+
+/*
+ * 按钮默认不继承父级 color（UA 样式给的是 buttontext 黑色），
+ * 深色主题下就成了深底黑字、几乎不可见。
+ * 统一继承文字色，各组件再按需覆盖。
+ */
+button {
+  font: inherit;
+  color: inherit;
+}
+
+button:disabled {
+  color: inherit;
+}
 </style>
 
 <style scoped>
@@ -557,6 +571,14 @@ body {
 
 .select-folder-btn:hover {
   opacity: 0.9;
+}
+
+/*
+ * 深色主题的 --primary-color 是亮蓝 (#60a5fa)，白字压在上面
+ * 对比度只有 2.54，改用深色文字。
+ */
+.dark .select-folder-btn {
+  color: #0b1220;
 }
 
 .file-tree-container {

@@ -6,6 +6,7 @@ import { run as reader } from './suites/reader.mjs';
 import { run as modes } from './suites/modes.mjs';
 import { run as settings } from './suites/settings.mjs';
 import { run as layout } from './suites/layout.mjs';
+import { run as ui } from './suites/ui.mjs';
 
 /**
  * 全项目端到端测试。
@@ -26,6 +27,7 @@ async function main() {
         ['modes', modes],
         ['settings', settings],
         ['layout', layout],
+        ['ui', ui],
     ];
 
     const ctx = {};

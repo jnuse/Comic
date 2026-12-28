@@ -163,7 +163,8 @@ onUnmounted(() => {
     background: linear-gradient(90deg, rgba(59, 130, 246, 0.2) 0%, rgba(59, 130, 246, 0.1) 100%);
     border-left: 3px solid #3b82f6;
     padding-left: 5px;
-    color: #3b82f6;
+    /* 用主题色而非写死值：深色主题下 #3b82f6 在深底上对比度仅 3.4 */
+    color: var(--primary-color);
     font-weight: 600;
 }
 
