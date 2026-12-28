@@ -184,6 +184,9 @@ function measureContainer() {
         : avail;
 }
 
+// 瀑布流还是翻页模式（后续多处依赖，必须最先定义，避免 TDZ 报错）
+const isScrollMode = computed(() => props.pageTurnMode === 'scroll');
+
 // 瀑布流虚拟滚动：只渲染可视区附近的组
 const virtual = useVirtualScroll({
     viewerRef,
@@ -223,7 +226,6 @@ watch(useVirtual, async (enabled) => {
 
 // 翻页模式下的当前页
 const currentPage = ref(0);
-const isScrollMode = computed(() => props.pageTurnMode === 'scroll');
 
 // 翻页模式下当前页包含的图片索引
 const currentPageImages = computed(() => layout.pages.value[currentPage.value] ?? null);
