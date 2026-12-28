@@ -6,8 +6,13 @@
     -->
   <aside class="side-panel" :class="rootClass">
     <div class="panel-header">
-      <h3>{{ title }}</h3>
-      <button class="close-btn" @click="$emit('close')" title="关闭">✕</button>
+      <h3>
+        <slot name="title-icon" />
+        <span>{{ title }}</span>
+      </h3>
+      <button class="close-btn" @click="$emit('close')" title="关闭">
+        <Icon name="x" :size="16" />
+      </button>
     </div>
     <div class="panel-body" :class="{ 'is-dense': dense }">
       <slot />
@@ -16,6 +21,7 @@
 </template>
 
 <script setup lang="ts">
+import Icon from './Icon.vue';
 withDefaults(
   defineProps<{
     title: string;
@@ -67,6 +73,14 @@ defineEmits<{
 .panel-header h3 {
   margin: 0;
   font-size: 16px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+/* 标题图标用弱化色，不与标题文字抢注意力 */
+.panel-header h3 :deep(.icon) {
+  color: var(--text-muted);
 }
 
 .close-btn {

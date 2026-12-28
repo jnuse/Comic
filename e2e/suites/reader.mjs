@@ -61,7 +61,7 @@ export async function run(ctx) {
             return parseInt(t.split('/')[0].trim(), 10);
         };
         const before = await readPage();
-        await page.locator('.toolbar-btn').nth(1).click(); // ⬇️ 下一页
+        await page.locator('[data-action="next-page"]').click();
         await page.waitForTimeout(600);
         const after = await readPage();
         assert(after > before, `页码应递增：${before} -> ${after}`);
@@ -103,7 +103,7 @@ export async function run(ctx) {
         const { browser, page, state } = await openComic();
         const before = state.settings.customZoom;
         // ➖ / ➕ 是工具栏内的两个缩放按钮
-        const zoomIn = page.locator('.zoom-controls .toolbar-btn').nth(1);
+        const zoomIn = page.locator('[data-action="zoom-in"]');
         await zoomIn.click();
         await page.waitForTimeout(600);
         const saved = await page.evaluate(() => window.__STATE__.settings.customZoom);
@@ -130,7 +130,7 @@ export async function run(ctx) {
 
     await test('添加书签后工具栏书签按钮变为激活态', async () => {
         const { browser, page } = await openComic();
-        const btn = page.locator('.toolbar-btn[title="添加/移除书签"]');
+        const btn = page.locator('[data-action="toggle-bookmark"]');
         await btn.click();
         await page.waitForTimeout(600);
         const cls = await btn.getAttribute('class');
@@ -142,7 +142,7 @@ export async function run(ctx) {
 
     await test('再次点击可移除书签', async () => {
         const { browser, page } = await openComic();
-        const btn = page.locator('.toolbar-btn[title="添加/移除书签"]');
+        const btn = page.locator('[data-action="toggle-bookmark"]');
         await btn.click();
         await page.waitForTimeout(500);
         await btn.click();
@@ -208,7 +208,7 @@ export async function run(ctx) {
 
     await test('关闭漫画后阅读器卸载', async () => {
         const { browser, page } = await openComic();
-        await page.locator('.toolbar-btn[title="关闭漫画"]').click();
+        await page.locator('[data-action="close"]').click();
         await page.waitForTimeout(700);
         assertEqual(await page.locator('.comic-viewer').count(), 0, '阅读器应卸载');
         await browser.close();

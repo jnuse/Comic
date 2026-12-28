@@ -1,6 +1,6 @@
 <template>
     <button class="theme-toggle" @click="toggleTheme" :title="`当前: ${themeLabel}`">
-        <span class="theme-icon">{{ themeIcon }}</span>
+        <Icon :name="themeIcon" :size="20" />
     </button>
 </template>
 
@@ -8,21 +8,23 @@
 import { computed } from 'vue';
 import { useSettingsStore } from '../stores';
 import type { Theme } from '../types';
+import Icon from './Icon.vue';
+import type { IconName } from './icons';
 
 const settingsStore = useSettingsStore();
 
 const themes: Theme[] = ['light', 'dark', 'system'];
 
-const themeIcon = computed(() => {
+const themeIcon = computed<IconName>(() => {
     switch (settingsStore.settings.theme) {
         case 'light':
-            return '☀️';
+            return 'sun';
         case 'dark':
-            return '🌙';
+            return 'moon';
         case 'system':
-            return '💻';
+            return 'monitor';
         default:
-            return '☀️';
+            return 'sun';
     }
 });
 
@@ -62,9 +64,5 @@ function toggleTheme() {
 
 .theme-toggle:hover {
     background-color: var(--btn-hover-bg);
-}
-
-.theme-icon {
-    font-size: 20px;
 }
 </style>

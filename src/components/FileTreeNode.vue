@@ -14,21 +14,17 @@
             <!-- 展开/折叠图标 -->
             <span v-if="node.isDirectory && node.children && node.children.length > 0" class="expand-icon"
                 @click.stop="$emit('toggle', node)">
-                {{ isExpanded ? '▼' : '▶' }}
+                <Icon :name="isExpanded ? 'chevron-down' : 'chevron-right'" :size="12" />
             </span>
             <span v-else-if="node.isDirectory" class="expand-icon"
                 @click.stop="$emit('toggle', node)">
-                {{ isExpanded ? '▼' : '▶' }}
+                <Icon :name="isExpanded ? 'chevron-down' : 'chevron-right'" :size="12" />
             </span>
             <span v-else class="expand-icon-placeholder"></span>
 
             <!-- 图标 -->
             <span class="node-icon">
-                <template v-if="isRoot">🗂️</template>
-                <template v-else-if="node.isZip">📦</template>
-                <template v-else-if="node.isComic">📖</template>
-                <template v-else-if="node.isDirectory">📁</template>
-                <template v-else>📄</template>
+                <Icon :name="nodeIcon" :size="15" />
             </span>
 
             <!-- 名称 -->
@@ -43,7 +39,7 @@
         <!-- 右键菜单 -->
         <div v-if="showContextMenu" class="context-menu" :style="contextMenuStyle" @click.stop>
             <div class="context-menu-item" @click="handleRemoveClick">
-                <span class="menu-icon">🗑️</span>
+                <span class="menu-icon"><Icon name="trash" :size="14" /></span>
                 <span>移除此文件夹</span>
             </div>
         </div>
@@ -67,6 +63,8 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted } from 'vue';
 import type { FileNode } from '../types';
+import Icon from './Icon.vue';
+import type { IconName } from './icons';
 
 const props = defineProps<{
     node: FileNode;
@@ -89,6 +87,15 @@ const contextMenuStyle = ref({});
 // 判断是否为顶层目录节点（虚拟根节点的直接子节点）
 const isTopLevelDirectory = computed(() => {
     return !props.isRoot && props.node.isDirectory && props.node.path !== '__root__';
+});
+
+// 节点图标：根 / 压缩包 / 漫画 / 目录 / 普通文件
+const nodeIcon = computed<IconName>(() => {
+    if (props.isRoot) return 'layers';
+    if (props.node.isZip) return 'package';
+    if (props.node.isComic) return 'book';
+    if (props.node.isDirectory) return 'folder';
+    return 'file-text';
 });
 
 function handleClick() {
@@ -187,10 +194,17 @@ onUnmounted(() => {
 
 .expand-icon {
     width: 16px;
-    font-size: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     cursor: pointer;
     opacity: 0.6;
     flex-shrink: 0;
+    color: var(--text-muted);
+}
+
+.expand-icon:hover {
+    opacity: 1;
 }
 
 .expand-icon-placeholder {
@@ -200,8 +214,16 @@ onUnmounted(() => {
 
 .node-icon {
     margin-right: 6px;
-    font-size: 14px;
     flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    /* 图标弱化，让文件名成为视觉主体 */
+    color: var(--text-muted);
+}
+
+/* 选中项与压缩包保持各自的语义色 */
+.node-content.is-active .node-icon {
+    color: var(--primary-color);
 }
 
 .node-name {

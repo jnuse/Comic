@@ -1,5 +1,6 @@
 <template>
-  <SidePanel title="📚 书签列表" root-class="bookmarks-panel" dense @close="$emit('close')">
+  <SidePanel title="书签列表" root-class="bookmarks-panel" dense @close="$emit('close')">
+        <template #title-icon><Icon name="library-big" :size="15" /></template>
     <div class="bookmarks-list" v-if="bookmarks.length > 0">
       <div
         v-for="bookmark in sortedBookmarks"
@@ -13,7 +14,7 @@
           <span class="time-info">{{ formatTime(bookmark.createdAt) }}</span>
         </div>
         <button class="delete-btn" @click.stop="handleDelete(bookmark.id)" title="删除书签">
-          🗑️
+          <Icon name="trash" :size="14" />
         </button>
       </div>
     </div>

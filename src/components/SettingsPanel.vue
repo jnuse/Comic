@@ -1,5 +1,6 @@
 <template>
-  <SidePanel title="⚙️ 设置" root-class="settings-panel" @close="$emit('close')">
+  <SidePanel title="设置" root-class="settings-panel" @close="$emit('close')">
+    <template #title-icon><Icon name="settings" :size="15" /></template>
     <!-- 主题设置 -->
     <div class="setting-group">
       <label class="setting-label">主题</label>
@@ -11,7 +12,8 @@
           :class="{ active: settings.theme === option.value }"
           @click="settingsStore.setTheme(option.value)"
         >
-          {{ option.icon }} {{ option.label }}
+          <Icon :name="option.icon" :size="15" />
+          {{ option.label }}
         </button>
       </div>
     </div>
@@ -45,7 +47,8 @@
           :class="{ active: settings.readerMode === option.value }"
           @click="settingsStore.setReaderMode(option.value)"
         >
-          {{ option.icon }} {{ option.label }}
+          <Icon :name="option.icon" :size="15" />
+          {{ option.label }}
         </button>
       </div>
       <p class="setting-hint">嵌入模式：保留文件树以便快速切换漫画</p>
@@ -224,6 +227,8 @@ import type {
   GridRatio,
 } from "../types";
 import SidePanel from "./SidePanel.vue";
+import Icon from "./Icon.vue";
+import type { IconName } from "./icons";
 
 defineEmits<{
   (e: "close"): void;
@@ -244,10 +249,10 @@ const uiStyleHint = computed(() => {
   return found?.hint ?? "";
 });
 
-const themeOptions: { value: Theme; label: string; icon: string }[] = [
-  { value: "light", label: "浅色", icon: "☀️" },
-  { value: "dark", label: "深色", icon: "🌙" },
-  { value: "system", label: "系统", icon: "💻" },
+const themeOptions: { value: Theme; label: string; icon: IconName }[] = [
+  { value: "light", label: "浅色", icon: "sun" },
+  { value: "dark", label: "深色", icon: "moon" },
+  { value: "system", label: "系统", icon: "monitor" },
 ];
 
 const comicTypeOptions: { value: ReadingMode; label: string }[] = [
@@ -309,9 +314,9 @@ function handleImagesPerPageChange(event: Event) {
   settingsStore.setImagesPerPage(Number(target.value));
 }
 
-const readerModeOptions: { value: ReaderMode; label: string; icon: string }[] = [
-  { value: "embedded", label: "嵌入", icon: "📑" },
-  { value: "fullscreen", label: "全屏", icon: "🖥️" },
+const readerModeOptions: { value: ReaderMode; label: string; icon: IconName }[] = [
+  { value: "embedded", label: "嵌入", icon: "panel-left" },
+  { value: "fullscreen", label: "全屏", icon: "maximize" },
 ];
 
 const aspectRatioOptions: { value: AspectRatio; label: string }[] = [

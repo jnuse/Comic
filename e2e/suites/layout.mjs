@@ -133,7 +133,7 @@ export async function run(ctx) {
         const { browser, page } = await openAndScroll({ scrollTo: 2000 });
         const before = await viewportProbe(page);
 
-        await page.locator('.toolbar-btn[title="全屏模式"]').click();
+        await page.locator('[data-action="toggle-fullscreen"]').click();
         await page.waitForTimeout(1400);
         const after = await viewportProbe(page);
 

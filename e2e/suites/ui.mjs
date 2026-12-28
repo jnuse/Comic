@@ -276,6 +276,108 @@ export async function run(ctx) {
         await app.browser.close();
     });
 
+    await test('界面图标全部为内联 SVG（无 emoji 残留）', async () => {
+        const app = await boot({ theme: 'light', uiStyle: 'quiet' });
+        const report = await app.page.evaluate(() => {
+            // emoji 与杂项符号
+            const EMOJI = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}]/u;
+            const hits = [];
+            for (const el of document.querySelectorAll('body *')) {
+                for (const node of el.childNodes) {
+                    if (node.nodeType === Node.TEXT_NODE && EMOJI.test(node.textContent)) {
+                        hits.push({
+                            tag: el.className || el.tagName,
+                            text: node.textContent.trim().slice(0, 20),
+                        });
+                    }
+                }
+            }
+            return { hits, svgCount: document.querySelectorAll('svg.icon').length };
+        });
+
+        assertEqual(
+            report.hits.length,
+            0,
+            `仍有 emoji：${report.hits.map((h) => `${h.tag}「${h.text}」`).join('、')}`,
+        );
+        assert(report.svgCount > 0, '应渲染出内联 SVG 图标');
+        await app.browser.close();
+    });
+
+    await test('图标跟随主题变色（不使用彩色 emoji）', async () => {
+        const app = await boot({ theme: 'light', uiStyle: 'quiet' });
+
+        /*
+         * 注意：设计令牌定义在 html 上，深色覆盖作用于 .app 上，
+         * 因此必须读 .app 的变量/图标颜色，读 html 是读不到的。
+         */
+        const read = () =>
+            app.page.evaluate(() => {
+                const appEl = document.querySelector('.app');
+                const icon = document.querySelector('.toolbar-btn .icon');
+                const sidebar = document.querySelector('.sidebar');
+                return {
+                    textColor: getComputedStyle(appEl).getPropertyValue('--text-color').trim(),
+                    iconStroke: icon ? getComputedStyle(icon).stroke : null,
+                    sidebarBg: sidebar ? getComputedStyle(sidebar).backgroundColor : null,
+                };
+            });
+
+        const light = await read();
+        await app.page.evaluate(() => document.querySelector('.app').classList.add('dark'));
+        await app.page.waitForTimeout(400);
+        const dark = await read();
+
+        assert(light.iconStroke !== null, '应能找到工具栏图标');
+        assert(
+            light.iconStroke !== dark.iconStroke,
+            `深浅主题下图标描边色应不同，实际都是 ${light.iconStroke}`,
+        );
+        assert(
+            light.sidebarBg !== dark.sidebarBg,
+            `深浅主题下侧栏背景应不同，实际都是 ${light.sidebarBg}`,
+        );
+        await app.browser.close();
+    });
+
+    await test('深色主题的令牌真正生效（不是只加了 dark 类）', async () => {
+        const app = await boot({ theme: 'light', uiStyle: 'quiet' });
+        const lightText = await app.page.evaluate(() =>
+            getComputedStyle(document.querySelector('.app')).getPropertyValue('--text-color').trim(),
+        );
+        await app.page.evaluate(() => document.querySelector('.app').classList.add('dark'));
+        await app.page.waitForTimeout(350);
+        const darkText = await app.page.evaluate(() =>
+            getComputedStyle(document.querySelector('.app')).getPropertyValue('--text-color').trim(),
+        );
+        assert(
+            lightText !== darkText,
+            `深色下 --text-color 应变化，实际 ${lightText} -> ${darkText}`,
+        );
+        await app.browser.close();
+    });
+
+    await test('各风格的图标描边粗细随令牌变化', async () => {
+        const app = await boot({ theme: 'light', uiStyle: 'quiet' });
+        const widths = {};
+        for (const style of ['quiet', 'paper', 'glass', 'dense']) {
+            await app.page.evaluate((v) => {
+                document.documentElement.dataset.uiStyle = v;
+            }, style);
+            await app.page.waitForTimeout(200);
+            widths[style] = await app.page.evaluate(() => {
+                const el = document.querySelector('svg.icon');
+                return getComputedStyle(el).getPropertyValue('--icon-stroke').trim();
+            });
+        }
+        // 纸感最粗、玻璃最细，这是设计上有意区分的
+        assert(
+            parseFloat(widths.paper) > parseFloat(widths.glass),
+            `纸感描边应比玻璃粗：paper=${widths.paper} glass=${widths.glass}`,
+        );
+        await app.browser.close();
+    });
+
     await test('两个面板结构一致（共用 SidePanel 外壳）', async () => {
         const app = await boot({ theme: 'light' });
 

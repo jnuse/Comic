@@ -64,7 +64,13 @@ export async function run(ctx) {
         const nodes = await page.locator('.node-content').allInnerTexts();
         const zip = nodes.find((t) => t.includes('vol01.cbz'));
         assert(zip, `应渲染出 cbz 节点，实际节点：${nodes.join(' | ')}`);
-        assertIncludes(zip, '📦', 'ZIP 节点应有压缩包图标');
+        // 图标已从 emoji 换成内联 SVG，改为断言图标存在
+        const hasIcon = await page.evaluate(() => {
+            const nodes = [...document.querySelectorAll('.node-content')];
+            const zip = nodes.find((n) => n.textContent.includes('vol01.cbz'));
+            return !!zip?.querySelector('.node-icon svg.icon');
+        });
+        assert(hasIcon, 'ZIP 节点应有图标');
         await browser.close();
     });
 

@@ -22,7 +22,7 @@
 
         <!-- 书签指示器 -->
         <div v-if="isBookmarked" class="bookmark-indicator" title="已添加书签">
-            🔖
+            <Icon name="bookmark" :size="16" class="is-filled" />
         </div>
     </div>
 </template>
@@ -30,6 +30,7 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue';
 import type { ImageInfo, ZoomMode } from '../types';
+import Icon from './Icon.vue';
 
 const isDev = import.meta.env.DEV;
 

@@ -6,6 +6,7 @@ import ComicViewer from './components/ComicViewer.vue';
 import ThemeToggle from './components/ThemeToggle.vue';
 import BookmarksPanel from './components/BookmarksPanel.vue';
 import SettingsPanel from './components/SettingsPanel.vue';
+import Icon from './components/Icon.vue';
 import { useComicStore, useSettingsStore, useBookmarkStore } from './stores';
 import { useErrorLog } from './composables/useErrorLog';
 import type { FileNode, Bookmark } from './types';
@@ -203,7 +204,9 @@ onMounted(async () => {
     <div v-if="hasErrors" class="error-panel">
       <div class="error-header">
         <span class="error-title" @click="errorCollapsed = !errorCollapsed" style="cursor: pointer">
-          {{ errorCollapsed ? '▶' : '▼' }} ⚠️ 出现问题（{{ errorList.length }}）
+          <Icon :name="errorCollapsed ? 'chevron-right' : 'chevron-down'" :size="12" />
+          <Icon name="alert-triangle" :size="13" />
+          出现问题（{{ errorList.length }}）
         </span>
         <div class="error-actions">
           <button class="error-btn" @click="copyErrors">复制</button>
@@ -215,7 +218,9 @@ onMounted(async () => {
           <div class="error-line">
             <span class="error-scope">{{ err.scope }}</span>
             <span class="error-time">{{ formatErrorTime(err.time) }}</span>
-            <button class="error-dismiss" @click="errorLog.dismiss(err.id)">✕</button>
+            <button class="error-dismiss" @click="errorLog.dismiss(err.id)" title="忽略">
+              <Icon name="x" :size="12" />
+            </button>
           </div>
           <div class="error-message">{{ err.message }}</div>
           <div v-if="err.detail" class="error-detail">{{ err.detail }}</div>
@@ -227,20 +232,21 @@ onMounted(async () => {
       <!-- 侧边栏（全屏时隐藏） -->
       <aside v-show="!isFullscreen || !hasComic" class="sidebar">
         <div class="sidebar-header">
-          <h1 class="app-title">📖 Comic Reader</h1>
+          <h1 class="app-title"><Icon name="book" :size="17" /> Comic Reader</h1>
           <div class="header-actions">
             <ThemeToggle />
             <button class="icon-btn" @click="showBookmarks = !showBookmarks" title="书签">
-              📚
+              <Icon name="library-big" :size="17" />
             </button>
             <button class="icon-btn" @click="showSettings = !showSettings" title="设置">
-              ⚙️
+              <Icon name="settings" :size="17" />
             </button>
           </div>
         </div>
 
         <button class="select-folder-btn" @click="selectFolder">
-          📁 选择文件夹
+          <Icon name="folder-open" :size="16" />
+          选择文件夹
         </button>
 
         <div class="file-tree-container">
@@ -286,16 +292,16 @@ onMounted(async () => {
 
         <!-- 无漫画时显示提示 -->
         <div v-else-if="fileTrees.length === 0" class="empty-state">
-          <div class="empty-icon">📚</div>
+          <div class="empty-icon"><Icon name="library-big" :size="52" :stroke-width="1.2" /></div>
           <h2>欢迎使用 Comic Reader</h2>
           <p>点击左侧「选择文件夹」按钮开始浏览漫画</p>
           <p class="hint">支持 ZIP/CBZ 压缩包和图片文件夹</p>
         </div>
         <div v-else class="ready-state">
-          <div class="ready-icon">👆</div>
+          <div class="ready-icon"><Icon name="pointer" :size="46" :stroke-width="1.2" /></div>
           <h2>从左侧选择漫画开始阅读</h2>
-          <p>📦 压缩包图标表示 ZIP 漫画</p>
-          <p>📖 书本图标表示图片文件夹</p>
+          <p><Icon name="package" :size="14" /> 压缩包图标表示 ZIP 漫画</p>
+          <p><Icon name="book" :size="14" /> 书本图标表示图片文件夹</p>
         </div>
       </main>
 
@@ -354,9 +360,11 @@ onMounted(async () => {
 
   --title-weight: 650;
   --ui-gap: 12px;
+  --icon-stroke: 1.75;
 }
 
-[data-ui-style="quiet"].dark {
+[data-ui-style="quiet"].dark,
+html[data-ui-style="quiet"] .dark {
   --bg-color: #131316;
   --text-color: #ededf0;
   --text-muted: #8b8b94;
@@ -423,9 +431,11 @@ onMounted(async () => {
 
   --title-weight: 800;
   --ui-gap: 12px;
+  --icon-stroke: 2;
 }
 
-[data-ui-style="paper"].dark {
+[data-ui-style="paper"].dark,
+html[data-ui-style="paper"] .dark {
   --bg-color: #1a1713;
   --text-color: #f0e9dd;
   --text-muted: #a2937f;
@@ -493,9 +503,11 @@ onMounted(async () => {
 
   --title-weight: 600;
   --ui-gap: 14px;
+  --icon-stroke: 1.6;
 }
 
-[data-ui-style="glass"].dark {
+[data-ui-style="glass"].dark,
+html[data-ui-style="glass"] .dark {
   --bg-color: #0e1119;
   --text-color: #e8ecf6;
   --text-muted: #919bb2;
@@ -509,8 +521,9 @@ onMounted(async () => {
   --accent-color: #22d3ee;
   --btn-bg: rgba(40, 48, 68, 0.5);
   --btn-hover-bg: rgba(52, 62, 86, 0.7);
-  --panel-bg: rgba(30, 36, 52, 0.72);
-  --sidebar-bg: rgba(30, 36, 52, 0.62);
+  /* 玻璃风格面板/侧栏需保证正文可读，不能过于透明 */
+  --panel-bg: rgba(26, 32, 46, 0.90);
+  --sidebar-bg: rgba(24, 29, 42, 0.88);
   --item-bg: rgba(40, 48, 68, 0.5);
   --item-hover-bg: rgba(52, 62, 86, 0.7);
   --viewer-bg: #06080d;
@@ -530,7 +543,8 @@ onMounted(async () => {
   background: linear-gradient(150deg, #eef1f7 0%, #e4ebf7 45%, #eaedf8 100%);
 }
 
-[data-ui-style="glass"].dark {
+[data-ui-style="glass"].dark,
+html[data-ui-style="glass"] .dark {
   background: linear-gradient(150deg, #0e1119 0%, #131828 45%, #0f131d 100%);
 }
 
@@ -571,9 +585,11 @@ onMounted(async () => {
 
   --title-weight: 600;
   --ui-gap: 6px;
+  --icon-stroke: 1.9;
 }
 
-[data-ui-style="dense"].dark {
+[data-ui-style="dense"].dark,
+html[data-ui-style="dense"] .dark {
   --bg-color: #0d0d0f;
   --text-color: #f0f0f2;
   --text-muted: #85858f;
@@ -653,6 +669,14 @@ button:disabled {
   height: 100%;
   display: flex;
   flex-direction: column;
+  /*
+   * 必须显式设置前景/背景色：
+   * 文字颜色原本从 body 继承，而 body 在 html 上，拿到的永远是浅色变量；
+   * .app.dark 重定义的变量只对其子孙生效，
+   * 不在这里落一次，深色主题下就会深底深字、对比度接近 1。
+   */
+  color: var(--text-color);
+  background: var(--bg-color);
 }
 
 /* ============ 错误提示面板 ============ */
@@ -791,12 +815,25 @@ button:disabled {
 .sidebar-header {
   padding: 16px;
   border-bottom: 1px solid var(--border-color);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .app-title {
-  font-size: 18px;
-  font-weight: 600;
-  margin-bottom: 12px;
+  font-size: 16px;
+  font-weight: var(--title-weight);
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+
+/* 标题里的书本图标用主色，作为品牌点缀 */
+.app-title :deep(.icon) {
+  color: var(--primary-color);
 }
 
 .header-actions {
@@ -826,6 +863,10 @@ button:disabled {
   margin: 16px;
   padding: 12px 16px;
   border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
   background-color: var(--primary-color);
   color: var(--primary-fg);
   border-radius: var(--radius-md);

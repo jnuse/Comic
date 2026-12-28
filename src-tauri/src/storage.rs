@@ -145,6 +145,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             theme: "system".to_string(),
+            ui_style: "quiet".to_string(),
             zoom_mode: "fit-width".to_string(),
             custom_zoom: 100.0,
             preload_pages: 3,

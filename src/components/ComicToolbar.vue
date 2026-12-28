@@ -1,8 +1,8 @@
 <template>
     <div class="floating-toolbar">
         <!-- 翻页控制 -->
-        <button class="toolbar-btn" @click="$emit('prev-page')" :disabled="currentPage <= 0" title="上一页 (↑)">
-            ⬆️
+        <button class="toolbar-btn" data-action="prev-page" @click="$emit('prev-page')" :disabled="currentPage <= 0" title="上一页 (↑)">
+            <Icon name="chevron-up" :size="18" />
         </button>
 
         <!-- 进度显示/编辑 -->
@@ -25,41 +25,42 @@
         </div>
 
         <!-- 下一页 -->
-        <button class="toolbar-btn" @click="$emit('next-page')" :disabled="currentPage >= totalPages - 1" title="下一页 (↓)">
-            ⬇️
+        <button class="toolbar-btn" data-action="next-page" @click="$emit('next-page')" :disabled="currentPage >= totalPages - 1" title="下一页 (↓)">
+            <Icon name="chevron-down" :size="18" />
         </button>
 
         <!-- 书签按钮 -->
-        <button class="toolbar-btn" :class="{ active: isBookmarked }" @click="$emit('toggle-bookmark')"
-            title="添加/移除书签">
-            {{ isBookmarked ? '🔖' : '📑' }}
+        <button class="toolbar-btn" data-action="toggle-bookmark" :class="{ active: isBookmarked }" @click="$emit('toggle-bookmark')"
+            :title="isBookmarked ? '已添加书签' : '添加书签'">
+            <Icon name="bookmark" :size="18" :class="{ 'is-filled': isBookmarked }" />
         </button>
 
         <!-- 缩放控制 -->
         <div class="zoom-controls">
-            <button class="toolbar-btn" @click="$emit('zoom-out')" title="缩小">
-                ➖
+            <button class="toolbar-btn" data-action="zoom-out" @click="$emit('zoom-out')" title="缩小">
+                <Icon name="minus" :size="18" />
             </button>
             <span class="zoom-value">{{ Math.round(zoomLevel) }}%</span>
-            <button class="toolbar-btn" @click="$emit('zoom-in')" title="放大">
-                ➕
+            <button class="toolbar-btn" data-action="zoom-in" @click="$emit('zoom-in')" title="放大">
+                <Icon name="plus" :size="18" />
             </button>
         </div>
 
         <!-- 全屏切换按钮 -->
-        <button class="toolbar-btn" @click="$emit('toggle-fullscreen')" :title="isFullscreen ? '嵌入模式' : '全屏模式'">
-            {{ isFullscreen ? '🗗' : '🗖' }}
+        <button class="toolbar-btn" data-action="toggle-fullscreen" @click="$emit('toggle-fullscreen')" :title="isFullscreen ? '嵌入模式' : '全屏模式'">
+            <Icon :name="isFullscreen ? 'minimize' : 'maximize'" :size="18" />
         </button>
 
         <!-- 返回按钮 -->
-        <button class="toolbar-btn" @click="$emit('close')" title="关闭漫画">
-            ✖️
+        <button class="toolbar-btn" data-action="close" @click="$emit('close')" title="关闭漫画">
+            <Icon name="x" :size="18" />
         </button>
     </div>
 </template>
 
 <script setup lang="ts">
 import { ref, nextTick } from 'vue';
+import Icon from './Icon.vue';
 
 const props = defineProps<{
     currentPage: number;
@@ -210,13 +211,13 @@ function cancelEditPage() {
     height: 36px;
     border: none;
     background-color: transparent;
-    border-radius: 50%;
+    border-radius: var(--radius-sm);
     cursor: pointer;
-    font-size: 18px;
+    color: var(--text-color);
     display: flex;
     align-items: center;
     justify-content: center;
-    transition: background-color 0.15s;
+    transition: background-color 0.15s, color 0.15s;
 }
 
 .toolbar-btn:hover {
@@ -234,6 +235,12 @@ function cancelEditPage() {
 
 .toolbar-btn.active {
     background-color: var(--primary-bg);
+    color: var(--primary-color);
+}
+
+/* 已加书签：图标实心填充，配合主色更醒目 */
+.toolbar-btn.active :deep(.icon) {
+    fill: currentColor;
 }
 
 .zoom-controls {
