@@ -1,10 +1,11 @@
 <template>
     <div ref="viewerRef" class="comic-viewer"
-        :class="{ 
-            'zoom-fit-width': zoomMode === 'fit-width', 
-            'zoom-fit-height': zoomMode === 'fit-height', 
+        :class="{
+            'zoom-fit-width': zoomMode === 'fit-width',
+            'zoom-fit-height': zoomMode === 'fit-height',
             'zoom-original': zoomMode === 'original',
-            'is-fullscreen': isFullscreen 
+            'is-fullscreen': isFullscreen,
+            'is-paged': !isScrollMode,
         }"
         @scroll="handleScroll">
         <!-- 加载中 -->
@@ -441,11 +442,28 @@ function goToPage(page: number) {
     const target = Math.max(0, Math.min(max, page));
     if (target === currentPage.value) return;
     currentPage.value = target;
-    emit('image-change', layout.pages.value[target]?.[0] ?? 0);
-    // 预加载目标页附近的图片，并保护本页所有图片不被淘汰
+
     const pageImages = layout.pages.value[target] ?? [];
     const firstImage = pageImages[0] ?? 0;
+
+    emit('image-change', firstImage);
+    // 预加载目标页附近的图片，并保护本页所有图片不被淘汰
     imageLoader.preloadRange(firstImage, props.preloadCount, props.images.length, true, pageImages);
+
+    // 切页后回到页首（长图页滚动过之后尤其需要）
+    nextTick(() => {
+        if (viewerRef.value) viewerRef.value.scrollTop = 0;
+    });
+
+    // 翻页模式没有滚动事件，需在切页时直接写入进度
+    progressStore.saveProgress(
+        props.comicPath,
+        firstImage,
+        0, // 翻页无滚动位置
+        props.zoomMode,
+        props.customZoom,
+        0, // 页内偏移固定为顶部
+    );
 }
 
 // 跳转到指定页（工具栏传入的是图片索引，需换算）
@@ -479,6 +497,16 @@ let scrollRafId: number | null = null;
 let lastScrollAt = 0;
 
 function handleScroll() {
+    /*
+     * 翻页模式同样可以滚动（一页内容可能比视口长，例如 original 模式的长图），
+     * 但当前页由 currentPage 决定，滚动只改变页内位置，不能反过来改写页码。
+     * 因此这里仅做滚动位置与进度的记录，不参与 IO 判定。
+     */
+    if (!isScrollMode.value) {
+        schedulePagedProgressSave();
+        return;
+    }
+
     lastScrollAt = performance.now();
 
     if (scrollRafId !== null) return;
@@ -493,6 +521,38 @@ function handleScroll() {
     });
 
     scheduleIdleCheck();
+}
+
+/*
+ * 翻页模式下的滚动进度保存：
+ * 一页可能比视口长（original / fit-height），需要记住页内滚到哪，
+ * 但绝不能因为滚动而改变"第几页"。
+ */
+let pagedSaveTimer: number | null = null;
+function schedulePagedProgressSave() {
+    if (pagedSaveTimer !== null) clearTimeout(pagedSaveTimer);
+    pagedSaveTimer = window.setTimeout(() => {
+        pagedSaveTimer = null;
+        const el = viewerRef.value;
+        if (!el) return;
+
+        const pageImages = layout.pages.value[currentPage.value] ?? [];
+        const firstImage = pageImages[0] ?? 0;
+
+        // 页内偏移比例：相对当前页高度
+        const pageEl = el.querySelector<HTMLElement>('.comic-page');
+        const height = pageEl?.scrollHeight ?? el.scrollHeight;
+        const ratio = height > 0 ? Math.min(1, Math.max(0, el.scrollTop / height)) : 0;
+
+        progressStore.saveProgress(
+            props.comicPath,
+            firstImage,
+            el.scrollTop,
+            props.zoomMode,
+            props.customZoom,
+            ratio,
+        );
+    }, 500);
 }
 
 // 空闲检测：滚动停止 300ms 后触发懒加载
@@ -519,6 +579,43 @@ function handleImageError(index: number) {
 }
 
 async function restoreProgress() {
+    /*
+     * 翻页模式：进度里存的是"目标图片索引 + 页内偏移比例"。
+     * 先切到对应页并加载目标图，再按比例还原页内滚动位置。
+     */
+    if (!isScrollMode.value) {
+        const progress = await progressStore.getProgress(props.comicPath);
+        if (progress) {
+            const targetPage = pageOfImage(progress.lastImageIndex);
+            currentPage.value = Math.min(targetPage, Math.max(0, layout.pageCount.value - 1));
+
+            const pageImages = layout.pages.value[currentPage.value] ?? [];
+            imageLoader.preloadRange(
+                progress.lastImageIndex,
+                props.preloadCount,
+                props.images.length,
+                true,
+                pageImages,
+            );
+            await imageLoader.waitForImage(progress.lastImageIndex, props.images.length);
+            await nextTick();
+
+            // 还原页内滚动位置
+            const el = viewerRef.value;
+            if (el) {
+                const pageEl = el.querySelector<HTMLElement>('.comic-page');
+                const height = pageEl?.scrollHeight ?? el.scrollHeight;
+                const ratio = progress.offsetRatio ?? 0;
+                el.scrollTop = ratio > 0 ? height * ratio : progress.scrollPosition;
+            }
+
+            if (progress.zoomMode && progress.customZoom !== undefined) {
+                emit('restore-zoom', progress.zoomMode, progress.customZoom);
+            }
+        }
+        return;
+    }
+
     // 虚拟滚动下，目标组可能不在渲染范围内，
     // 先把滚动位置直接设到它，使其实例化后再走常规恢复流程
     if (useVirtual.value) {
@@ -543,10 +640,6 @@ async function restoreProgress() {
         emit('restore-zoom', result.zoomMode, result.customZoom);
     }
 
-    // 翻页模式下把恢复的图片索引换算到对应页
-    if (!isScrollMode.value) {
-        currentPage.value = pageOfImage(scrollManager.currentImageIndex.value);
-    }
 }
 
 // 键盘事件
@@ -673,6 +766,10 @@ onUnmounted(() => {
         clearTimeout(idleCheckId);
         idleCheckId = null;
     }
+    if (pagedSaveTimer !== null) {
+        clearTimeout(pagedSaveTimer);
+        pagedSaveTimer = null;
+    }
 
     imageLoader.clearAll();
 });
@@ -703,6 +800,7 @@ defineExpose({
     overflow-x: auto;
     background-color: var(--viewer-bg);
 }
+
 
 .loading-overlay {
     position: absolute;
