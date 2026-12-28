@@ -7,12 +7,16 @@ import ThemeToggle from './components/ThemeToggle.vue';
 import BookmarksPanel from './components/BookmarksPanel.vue';
 import SettingsPanel from './components/SettingsPanel.vue';
 import { useComicStore, useSettingsStore, useBookmarkStore } from './stores';
+import { useErrorLog } from './composables/useErrorLog';
 import type { FileNode, Bookmark } from './types';
 
 // Stores
 const comicStore = useComicStore();
 const settingsStore = useSettingsStore();
 const bookmarkStore = useBookmarkStore();
+const errorLog = useErrorLog();
+// 错误面板折叠状态（正常使用时收起，避免遮挡内容）
+const errorCollapsed = ref(false);
 
 // 状态
 const showBookmarks = ref(false);
@@ -42,7 +46,7 @@ async function selectFolder() {
       await comicStore.scanDirectory(selected);
     }
   } catch (e) {
-    console.error('选择文件夹失败:', e);
+    errorLog.report('选择文件夹', e);
   }
 }
 
@@ -52,9 +56,7 @@ async function handleNodeSelect(node: FileNode) {
   try {
     await comicStore.openComic(node.path, node.name, node.isZip);
   } catch (e) {
-    console.error('打开漫画失败:', e, '路径:', node.path);
-    // 打开失败时给出可见反馈，避免"点了没反应"的观感
-    window.alert(`打开漫画失败：\n${node.path}\n\n${String(e)}`);
+    errorLog.report('打开漫画', e, node.path);
   }
 }
 
@@ -126,6 +128,27 @@ function handleViewerReady() {
   applyPendingJump();
 }
 
+// 把错误信息复制到剪贴板，方便反馈
+async function copyErrors() {
+  const text = errorLog.errors.value
+    .map((e) => {
+      const t = new Date(e.time).toLocaleString();
+      const d = e.detail ? `\n  详情: ${e.detail}` : '';
+      return `[${t}] ${e.scope}: ${e.message}${d}`;
+    })
+    .join('\n');
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    // 剪贴板不可用时退回选中提示
+    window.prompt('复制以下错误信息：', text);
+  }
+}
+
+function formatErrorTime(ts: number) {
+  return new Date(ts).toLocaleTimeString();
+}
+
 // 初始化
 onMounted(async () => {
   /*
@@ -136,32 +159,56 @@ onMounted(async () => {
   try {
     await settingsStore.loadSettings();
   } catch (e) {
-    console.error('[启动] 加载设置失败:', e);
+    errorLog.report('启动 · 加载设置', e);
   }
 
   try {
     await bookmarkStore.loadBookmarks();
   } catch (e) {
-    console.error('[启动] 加载书签失败:', e);
+    errorLog.report('启动 · 加载书签', e);
   }
 
   try {
     // 清理已失效的进度与书签（漫画被删除或移动后不再保留其数据）
     await bookmarkStore.pruneOrphans();
   } catch (e) {
-    console.error('[启动] 清理孤儿数据失败:', e);
+    errorLog.report('启动 · 清理孤儿数据', e);
   }
 
   try {
     await comicStore.loadSavedDirectories();
   } catch (e) {
-    console.error('[启动] 加载目录树失败:', e);
+    errorLog.report('启动 · 加载目录树', e);
   }
 });
 </script>
 
 <template>
   <div class="app" :class="{ dark: settingsStore.isDark, 'is-fullscreen': isFullscreen && hasComic }">
+    <!-- 错误提示（打包后的 exe 没有开发者工具，直接在界面展示） -->
+    <div v-if="errorLog.hasErrors" class="error-panel">
+      <div class="error-header">
+        <span class="error-title" @click="errorCollapsed = !errorCollapsed" style="cursor: pointer">
+          {{ errorCollapsed ? '▶' : '▼' }} ⚠️ 出现问题（{{ errorLog.errors.value.length }}）
+        </span>
+        <div class="error-actions">
+          <button class="error-btn" @click="copyErrors">复制</button>
+          <button class="error-btn" @click="errorLog.clear()">清空</button>
+        </div>
+      </div>
+      <div v-show="!errorCollapsed" class="error-list">
+        <div v-for="err in errorLog.errors.value" :key="err.id" class="error-item">
+          <div class="error-line">
+            <span class="error-scope">{{ err.scope }}</span>
+            <span class="error-time">{{ formatErrorTime(err.time) }}</span>
+            <button class="error-dismiss" @click="errorLog.dismiss(err.id)">✕</button>
+          </div>
+          <div class="error-message">{{ err.message }}</div>
+          <div v-if="err.detail" class="error-detail">{{ err.detail }}</div>
+        </div>
+      </div>
+    </div>
+
     <div class="home-view">
       <!-- 侧边栏（全屏时隐藏） -->
       <aside v-show="!isFullscreen || !hasComic" class="sidebar">
@@ -323,6 +370,114 @@ body {
   height: 100%;
   display: flex;
   flex-direction: column;
+}
+
+/* ============ 错误提示面板 ============ */
+.error-panel {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 9999;
+  max-height: 42vh;
+  display: flex;
+  flex-direction: column;
+  background: #7f1d1d;
+  color: #fee2e2;
+  border-bottom: 2px solid #ef4444;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  font-size: 13px;
+}
+
+.error-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px;
+  background: #991b1b;
+  flex-shrink: 0;
+}
+
+.error-title {
+  font-weight: 600;
+}
+
+.error-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.error-btn {
+  padding: 3px 10px;
+  border: 1px solid #fca5a5;
+  background: transparent;
+  color: #fee2e2;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.error-btn:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.error-list {
+  overflow-y: auto;
+  padding: 6px 14px 10px;
+}
+
+.error-item {
+  padding: 6px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.error-item:last-child {
+  border-bottom: none;
+}
+
+.error-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.error-scope {
+  font-weight: 600;
+  color: #fecaca;
+}
+
+.error-time {
+  opacity: 0.65;
+  font-size: 11px;
+}
+
+.error-dismiss {
+  margin-left: auto;
+  background: transparent;
+  border: none;
+  color: #fecaca;
+  cursor: pointer;
+  font-size: 12px;
+  opacity: 0.7;
+}
+
+.error-dismiss:hover {
+  opacity: 1;
+}
+
+.error-message {
+  margin-top: 2px;
+  word-break: break-word;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.error-detail {
+  margin-top: 2px;
+  opacity: 0.75;
+  font-size: 11px;
+  word-break: break-all;
 }
 
 /* 主页视图 */
