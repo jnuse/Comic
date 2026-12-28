@@ -118,18 +118,25 @@ export const useComicStore = defineStore("comic", () => {
       const directories = await invoke<OpenedDirectory[]>("cmd_get_opened_directories");
       
       // 按打开时间倒序加载
+      const failures: string[] = [];
       for (const dir of directories) {
         try {
           // 启动恢复时只扫一层，子目录在展开时按需加载
           await scanDirectory(dir.path, 1, false);
         } catch (e) {
           console.error(`加载目录 ${dir.path} 失败:`, e);
+          failures.push(`${dir.path}: ${String(e)}`);
           // 如果加载失败，从持久化存储中移除
           await removeOpenedDirectory(dir.path);
         }
       }
+      if (failures.length > 0) {
+        // 汇总抛出，交由调用方上报到界面（便于无开发者工具时定位）
+        throw new Error(`部分目录加载失败：${failures.join(' | ')}`);
+      }
     } catch (e) {
       console.error("加载已保存的目录失败:", e);
+      throw e;
     }
   }
 

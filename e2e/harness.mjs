@@ -3,136 +3,222 @@ import { spawn } from 'child_process';
 import { setTimeout as sleep } from 'timers/promises';
 
 /**
- * 用真实前端 + mock 的 Tauri 后端跑端到端交互测试。
+ * 端到端测试脚手架。
  *
- * 前端通过 window.__TAURI_INTERNALS__.invoke 与 Rust 通信，
- * 这里注入一个内存实现的 mock，就能在没有 Tauri 运行时的环境下
- * 验证真实组件的交互行为（点击、渲染、状态流转）。
+ * 前端与 Rust 的唯一通道是 window.__TAURI_INTERNALS__.invoke，
+ * 在页面加载前注入一份内存实现的 mock，就能在没有 GUI / Tauri 运行时的
+ * 环境里驱动真实组件，验证完整交互。
  */
 
-const MOCK_SCRIPT = (state) => `
-window.__MOCK_STATE__ = ${JSON.stringify(state)};
-window.__CALLS__ = [];
-window.__TAURI_INTERNALS__ = {
-  transformCallback: (cb) => { const id = Math.random(); window['__cb_' + id] = cb; return id; },
-  invoke: async (cmd, args = {}) => {
-    const s = window.__MOCK_STATE__;
-    s.calls.push({ cmd, args }); window.__CALLS__.push(cmd);
-    switch (cmd) {
-      case 'cmd_get_settings':
-        return s.settings;
-      case 'cmd_save_settings':
-        s.settings = args.settings; return null;
-      case 'cmd_get_bookmarks':
-        return s.bookmarks;
-      case 'cmd_add_bookmark':
-        s.bookmarks.push(args.bookmark); return null;
-      case 'cmd_remove_bookmark':
-        s.bookmarks = s.bookmarks.filter(b => b.id !== args.bookmarkId); return null;
-      case 'cmd_prune_orphan_data':
-        if (s.failPrune) throw 'prune failed';
-        return [0, 0];
-      case 'cmd_get_opened_directories':
-        return s.openedDirs;
-      case 'cmd_save_opened_directory': return null;
-      case 'cmd_remove_opened_directory': return null;
-      case 'cmd_scan_directory':
-        return s.tree;
-      case 'cmd_get_directory_images_with_dimensions':
-        if (s.failOpen === args.path) throw 'mock open failure: ' + args.path;
-        return s.images;
-      case 'cmd_get_zip_images':
-        if (s.failOpen === args.path) throw 'mock open failure: ' + args.path;
-        return s.zipImages;
-      case 'cmd_get_progress':
-        return s.progress[args.comicPath] ?? null;
-      case 'cmd_save_progress':
-        s.progress[args.progress.comicPath] = args.progress; return null;
-      case 'cmd_read_image_bytes':
-      case 'cmd_read_zip_image_bytes':
-        return [];
-      default:
-        return null;
-    }
-  },
-  metadata: { currentWindow: { label: 'main' }, currentWebview: { windowLabel: 'main', label: 'main' } },
-  convertFileSrc: (p) => p,
-};
-`;
-
 export let lastPort = 0;
-export async function startVite(port = 5100 + Math.floor(Math.random() * 400)) {
+let viteProc = null;
+
+/** 启动 vite，返回端口 */
+export async function startVite(port = 5300 + Math.floor(Math.random() * 400)) {
     lastPort = port;
-    const proc = spawn('npx', ['vite', '--port', String(port), '--strictPort'], {
+    viteProc = spawn('npx', ['vite', '--port', String(port), '--strictPort'], {
         cwd: process.cwd(),
-        stdio: 'pipe',
+        stdio: 'ignore',
     });
-    // 等待端口就绪
-    for (let i = 0; i < 60; i++) {
-        await sleep(500);
+
+    for (let i = 0; i < 80; i++) {
+        await sleep(400);
         try {
             const res = await fetch(`http://localhost:${port}/`);
-            if (res.ok) return proc;
+            if (res.ok) return port;
         } catch {
-            /* 继续等待 */
+            /* 还在启动 */
         }
     }
-    proc.kill();
+    viteProc.kill();
     throw new Error('vite 启动超时');
 }
 
-export async function launchWithMock(options = {}) {
+export function stopVite() {
+    viteProc?.kill();
+    viteProc = null;
+}
+
+/** 默认设置 */
+export const defaultSettings = {
+    theme: 'light',
+    zoomMode: 'fit-width',
+    customZoom: 100,
+    preloadPages: 1,
+    readerMode: 'embedded',
+    aspectRatio: 'auto',
+    customAspectWidth: 3,
+    customAspectHeight: 4,
+    readingMode: 'original',
+    pageTurnMode: 'scroll',
+    imagesPerPage: 2,
+    gridRatio: 'auto',
+};
+
+/** 1x1 透明 PNG，让图片能真正解码成功 */
+const TINY_PNG =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+export const TINY_PNG_BYTES = Array.from(Buffer.from(TINY_PNG, 'base64'));
+
+/**
+ * 构造页面。
+ * @param {object} options 初始 mock 状态
+ */
+export async function openApp(options = {}) {
     const state = {
-        settings: {
-            theme: 'light',
-            zoomMode: 'fit-width',
-            customZoom: 100,
-            preloadPages: 1,
-            readerMode: 'embedded',
-            aspectRatio: 'auto',
-            customAspectWidth: 3,
-            customAspectHeight: 4,
-            readingMode: 'original',
-            pageTurnMode: 'scroll',
-            imagesPerPage: 2,
-            gridRatio: 'auto',
-            ...(options.settings ?? {}),
-        },
+        settings: { ...defaultSettings, ...(options.settings ?? {}) },
         bookmarks: options.bookmarks ?? [],
         openedDirs: options.openedDirs ?? [],
-        tree: options.tree ?? null,
-        images: options.images ?? [],
-        zipImages: options.zipImages ?? [],
+        trees: options.trees ?? {},
+        images: options.images ?? {},
+        zipImages: options.zipImages ?? {},
         progress: options.progress ?? {},
         failOpen: options.failOpen ?? null,
         failPrune: options.failPrune ?? false,
-        calls: [],
+        failScan: options.failScan ?? null,
+        imageBytes: options.imageBytes ?? TINY_PNG_BYTES,
     };
 
     const browser = await chromium.launch();
-    const page = await browser.newPage();
-    await page.addInitScript(MOCK_SCRIPT(state));
-    return { browser, page, state };
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+
+    const logs = [];
+    const pageErrors = [];
+    page.on('console', (m) => logs.push({ type: m.type(), text: m.text() }));
+    page.on('pageerror', (e) => pageErrors.push(String(e.message)));
+
+    await page.addInitScript(
+        ({ state, port }) => {
+            window.__CALLS__ = [];
+            window.__STATE__ = state;
+
+            const reply = (cmd, args) => {
+                const s = window.__STATE__;
+                switch (cmd) {
+                    case 'cmd_get_settings':
+                        return s.settings;
+                    case 'cmd_save_settings':
+                        s.settings = args.settings;
+                        return null;
+                    case 'cmd_get_bookmarks':
+                        return s.bookmarks;
+                    case 'cmd_add_bookmark':
+                        s.bookmarks = [...s.bookmarks, args.bookmark];
+                        return null;
+                    case 'cmd_remove_bookmark':
+                        s.bookmarks = s.bookmarks.filter((b) => b.id !== args.bookmarkId);
+                        return null;
+                    case 'cmd_prune_orphan_data':
+                        if (s.failPrune) throw 'prune failed (mock)';
+                        return [0, 0];
+                    case 'cmd_get_opened_directories':
+                        return s.openedDirs;
+                    case 'cmd_save_opened_directory':
+                        return null;
+                    case 'cmd_remove_opened_directory':
+                        return null;
+                    case 'cmd_scan_directory': {
+                        if (s.failScan === args.path) throw 'scan failed (mock)';
+                        const t = s.trees[args.path];
+                        if (!t) throw 'path not found: ' + args.path;
+                        return t;
+                    }
+                    case 'cmd_get_directory_images_with_dimensions':
+                        if (s.failOpen === args.path) throw 'open failed (mock): ' + args.path;
+                        return s.images[args.path] ?? [];
+                    case 'cmd_get_zip_images':
+                        if (s.failOpen === args.path) throw 'open failed (mock): ' + args.path;
+                        return s.zipImages[args.path] ?? [];
+                    case 'cmd_get_progress':
+                        return s.progress[args.comicPath] ?? null;
+                    case 'cmd_save_progress':
+                        s.progress[args.progress.comicPath] = args.progress;
+                        return null;
+                    case 'cmd_load_app_data':
+                        return { settings: s.settings, progress: s.progress, bookmarks: s.bookmarks, openedDirectories: s.openedDirs };
+                    case 'cmd_read_image_bytes':
+                    case 'cmd_read_zip_image_bytes':
+                        return s.imageBytes;
+                    default:
+                        return null;
+                }
+            };
+
+            window.__TAURI_INTERNALS__ = {
+                transformCallback: () => Math.random(),
+                invoke: async (cmd, args = {}) => {
+                    window.__CALLS__.push(cmd);
+                    return reply(cmd, args);
+                },
+                metadata: {
+                    currentWindow: { label: 'main' },
+                    currentWebview: { windowLabel: 'main', label: 'main' },
+                },
+                convertFileSrc: (p) => p,
+            };
+            void port;
+        },
+        { state, port: lastPort },
+    );
+
+    await page.goto(`http://localhost:${lastPort}/`);
+    await page.waitForTimeout(1200);
+
+    return { browser, page, state, logs, pageErrors };
 }
 
-/** 生成一个图片文件夹的模拟节点树 */
-export function makeTree(rootPath, opts = {}) {
-    const imageCount = opts.imageCount ?? 3;
+/** 生成本地图片文件夹的模拟树 */
+export function folderTree(path, imageCount = 3) {
     return {
-        name: rootPath.split('/').pop(),
-        path: rootPath,
+        name: path.split('/').filter(Boolean).pop() ?? path,
+        path,
         isDirectory: true,
-        isComic: true,
+        isComic: imageCount > 0,
         isZip: false,
         imageCount,
         children: null,
     };
 }
 
-/** 生成模拟图片信息 */
-export function makeImages(count = 3, w = 800, h = 1200) {
+/** 生成 ZIP 漫画的模拟树 */
+export function zipTree(dirPath, fileName = 'vol01.cbz') {
+    return {
+        name: dirPath.split('/').filter(Boolean).pop() ?? dirPath,
+        path: dirPath,
+        isDirectory: true,
+        isComic: false,
+        isZip: false,
+        imageCount: 0,
+        children: [
+            {
+                name: fileName,
+                path: `${dirPath}/${fileName}`,
+                isDirectory: false,
+                isComic: true,
+                isZip: true,
+                imageCount: 0,
+                children: null,
+            },
+        ],
+    };
+}
+
+/** 生成图片信息列表 */
+export function makeImages(count = 3, w = 800, h = 1200, prefix = 'page') {
     return Array.from({ length: count }, (_, i) => ({
-        path: `/comics/page${String(i + 1).padStart(3, '0')}.jpg`,
+        path: `/comics/${prefix}${String(i + 1).padStart(3, '0')}.jpg`,
+        width: w,
+        height: h,
+    }));
+}
+
+/** 生成 ZIP 内图片列表 */
+export function makeZipImages(count = 3, w = 800, h = 1200) {
+    return Array.from({ length: count }, (_, i) => ({
+        index: i,
+        name: `p${String(i + 1).padStart(3, '0')}.jpg`,
+        path: `p${String(i + 1).padStart(3, '0')}.jpg`,
+        size: 1024,
         width: w,
         height: h,
     }));

@@ -55,7 +55,9 @@ export const useBookmarkStore = defineStore("bookmark", () => {
         await loadBookmarks();
       }
     } catch (e) {
+      // 不上报日志则调用方无法感知失败，这里继续向上抛，由 App 统一呈现
       console.error("清理孤儿数据失败:", e);
+      throw e;
     }
   }
 

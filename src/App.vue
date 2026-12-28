@@ -15,6 +15,9 @@ const comicStore = useComicStore();
 const settingsStore = useSettingsStore();
 const bookmarkStore = useBookmarkStore();
 const errorLog = useErrorLog();
+// 模板中直接使用解构后的响应式引用（否则拿到的是 ComputedRef 对象，恒为真值）
+const errorList = errorLog.errors;
+const hasErrors = errorLog.hasErrors;
 // 错误面板折叠状态（正常使用时收起，避免遮挡内容）
 const errorCollapsed = ref(false);
 
@@ -130,7 +133,7 @@ function handleViewerReady() {
 
 // 把错误信息复制到剪贴板，方便反馈
 async function copyErrors() {
-  const text = errorLog.errors.value
+  const text = errorList.value
     .map((e) => {
       const t = new Date(e.time).toLocaleString();
       const d = e.detail ? `\n  详情: ${e.detail}` : '';
@@ -186,10 +189,10 @@ onMounted(async () => {
 <template>
   <div class="app" :class="{ dark: settingsStore.isDark, 'is-fullscreen': isFullscreen && hasComic }">
     <!-- 错误提示（打包后的 exe 没有开发者工具，直接在界面展示） -->
-    <div v-if="errorLog.hasErrors" class="error-panel">
+    <div v-if="hasErrors" class="error-panel">
       <div class="error-header">
         <span class="error-title" @click="errorCollapsed = !errorCollapsed" style="cursor: pointer">
-          {{ errorCollapsed ? '▶' : '▼' }} ⚠️ 出现问题（{{ errorLog.errors.value.length }}）
+          {{ errorCollapsed ? '▶' : '▼' }} ⚠️ 出现问题（{{ errorList.length }}）
         </span>
         <div class="error-actions">
           <button class="error-btn" @click="copyErrors">复制</button>
@@ -197,7 +200,7 @@ onMounted(async () => {
         </div>
       </div>
       <div v-show="!errorCollapsed" class="error-list">
-        <div v-for="err in errorLog.errors.value" :key="err.id" class="error-item">
+        <div v-for="err in errorList" :key="err.id" class="error-item">
           <div class="error-line">
             <span class="error-scope">{{ err.scope }}</span>
             <span class="error-time">{{ formatErrorTime(err.time) }}</span>
@@ -373,19 +376,23 @@ body {
 }
 
 /* ============ 错误提示面板 ============ */
+/*
+ * 错误面板固定在底部：顶部会遮挡侧栏的设置/书签按钮导致点不到，
+ * 底部既不挡住主要交互区，也不影响阅读（工具栏在更下层）。
+ */
 .error-panel {
   position: fixed;
-  top: 0;
   left: 0;
   right: 0;
-  z-index: 9999;
+  bottom: 0;
+  z-index: 2000;
   max-height: 42vh;
   display: flex;
   flex-direction: column;
   background: #7f1d1d;
   color: #fee2e2;
-  border-bottom: 2px solid #ef4444;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  border-top: 2px solid #ef4444;
+  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.4);
   font-size: 13px;
 }
 
