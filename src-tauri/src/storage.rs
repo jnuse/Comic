@@ -56,11 +56,13 @@ pub struct Bookmark {
 
 /// 设置
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Settings {
+    #[serde(default = "default_theme")]
     pub theme: String, // "light" | "dark" | "system"
-    #[serde(rename = "zoomMode")]
+    #[serde(rename = "zoomMode", default = "default_zoom_mode_value")]
     pub zoom_mode: String, // "fit-width" | "fit-height" | "original" | "custom"
-    #[serde(rename = "customZoom")]
+    #[serde(rename = "customZoom", default = "default_custom_zoom")]
     pub custom_zoom: f64,
     // 兼容旧字段名 preloadCount
     #[serde(rename = "preloadPages", alias = "preloadCount", default = "default_preload_pages")]
@@ -81,6 +83,18 @@ pub struct Settings {
     pub images_per_page: u32, // 偶数，>= 2
     #[serde(rename = "gridRatio", default = "default_grid_ratio")]
     pub grid_ratio: String, // "auto" | "3:4" | "9:16" | "1:1" | "4:3" | "16:9"
+}
+
+fn default_theme() -> String {
+    "system".to_string()
+}
+
+fn default_zoom_mode_value() -> String {
+    "fit-width".to_string()
+}
+
+fn default_custom_zoom() -> f64 {
+    100.0
 }
 
 fn default_preload_pages() -> u32 {

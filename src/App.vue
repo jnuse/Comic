@@ -52,7 +52,9 @@ async function handleNodeSelect(node: FileNode) {
   try {
     await comicStore.openComic(node.path, node.name, node.isZip);
   } catch (e) {
-    console.error('打开漫画失败:', e);
+    console.error('打开漫画失败:', e, '路径:', node.path);
+    // 打开失败时给出可见反馈，避免"点了没反应"的观感
+    window.alert(`打开漫画失败：\n${node.path}\n\n${String(e)}`);
   }
 }
 
@@ -126,17 +128,35 @@ function handleViewerReady() {
 
 // 初始化
 onMounted(async () => {
-  // 加载设置
-  await settingsStore.loadSettings();
+  /*
+   * 各步骤独立 try/catch：
+   * 任何一步失败都不应阻断后续初始化，否则会表现为
+   * "文件树为空 / 点漫画没反应"这类难以定位的症状。
+   */
+  try {
+    await settingsStore.loadSettings();
+  } catch (e) {
+    console.error('[启动] 加载设置失败:', e);
+  }
 
-  // 加载书签
-  await bookmarkStore.loadBookmarks();
+  try {
+    await bookmarkStore.loadBookmarks();
+  } catch (e) {
+    console.error('[启动] 加载书签失败:', e);
+  }
 
-  // 清理已失效的进度与书签（漫画文件被删除或移动后不再保留其数据）
-  await bookmarkStore.pruneOrphans();
+  try {
+    // 清理已失效的进度与书签（漫画被删除或移动后不再保留其数据）
+    await bookmarkStore.pruneOrphans();
+  } catch (e) {
+    console.error('[启动] 清理孤儿数据失败:', e);
+  }
 
-  // 加载已保存的目录树
-  await comicStore.loadSavedDirectories();
+  try {
+    await comicStore.loadSavedDirectories();
+  } catch (e) {
+    console.error('[启动] 加载目录树失败:', e);
+  }
 });
 </script>
 
