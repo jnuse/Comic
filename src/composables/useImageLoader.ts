@@ -1,4 +1,5 @@
-import { ref, computed } from 'vue';
+import { ref } from 'vue';
+import { storeToRefs } from 'pinia';
 import { useComicStore } from '../stores';
 
 const isDev = import.meta.env.DEV;
@@ -6,8 +7,8 @@ const isDev = import.meta.env.DEV;
 export function useImageLoader() {
     const comicStore = useComicStore();
 
-    // 图片 URL 的唯一所有权在 store，这里只读
-    const loadedImages = computed(() => comicStore.loadedImages);
+    // 图片 URL 的唯一所有权在 store，这里只做透传（保持响应式）
+    const { loadedImages } = storeToRefs(comicStore);
 
     // 仅用于 UI 状态与去重；不持有 URL，也不负责 revoke
     const loadingStates = ref<Record<number, boolean>>({});
@@ -46,6 +47,13 @@ export function useImageLoader() {
                 console.log(`[性能] 图片 ${index} 加载完成，耗时 ${(performance.now() - startTime).toFixed(2)}ms`);
             }
         } catch (e) {
+            // “加载已取消”是预期行为（被淘汰或被新请求取代），不计入失败次数，
+            // 否则快速滚动会让图片因重试上限而永久无法加载。
+            const message = String(e);
+            if (message.includes('已取消')) {
+                if (isDev) console.log(`[性能] 图片 ${index} 加载被取消（不计失败）`);
+                return;
+            }
             console.error(`加载图片 ${index} 失败:`, e);
             errorCounts.value[index] = (errorCounts.value[index] || 0) + 1;
         } finally {
@@ -114,13 +122,15 @@ export function useImageLoader() {
             console.log(`[懒加载] 释放范围外图片:`, indices);
         }
         indices.forEach((index) => {
-            comicStore.evictImage(index);
+            evictImage(index);
         });
     }
 
     // 释放单张图片
     function evictImage(index: number) {
         delete loadingStates.value[index];
+        // 淘汰后重置错误计数，避免历史失败阻止后续重新加载
+        delete errorCounts.value[index];
         comicStore.evictImage(index);
     }
 

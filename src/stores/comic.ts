@@ -16,8 +16,15 @@ export const useComicStore = defineStore("comic", () => {
   const loadedImages = ref<Record<number, string>>({});
   // 正在加载中的请求（去重，避免同一 index 重复建立 IPC）
   const imageLoadPromises = new Map<number, Promise<string>>();
-  // 标记已淘汰的索引，阻止旧加载任务写回缓存
-  const evictedKeys = new Set<number>();
+  // 每个索引的请求序号：evict 时递增，使进行中的旧任务失效。
+  // 注意：不能用“已淘汰集合”，否则一旦淘汰过，该索引将永远无法再加载。
+  const requestTokens = new Map<number, number>();
+
+  function bumpToken(index: number): number {
+    const next = (requestTokens.get(index) ?? 0) + 1;
+    requestTokens.set(index, next);
+    return next;
+  }
 
   // 计算属性
   const hasComic = computed(() => currentComic.value !== null);
@@ -244,6 +251,8 @@ export const useComicStore = defineStore("comic", () => {
       return pending;
     }
 
+    const token = bumpToken(index);
+
     const task = (async (): Promise<string> => {
       try {
         let bytes: number[];
@@ -261,8 +270,8 @@ export const useComicStore = defineStore("comic", () => {
         const blob = new Blob([new Uint8Array(bytes)], { type: getMimeType(image.path) });
         const blobUrl = URL.createObjectURL(blob);
 
-        // 加载期间漫画已被切换或图片被淘汰：丢弃结果，避免泄漏 URL
-        if (currentComic.value?.images[index] !== image || evictedKeys.has(index)) {
+        // 加载期间漫画被切换，或该索引被新的请求/淘汰取代：丢弃结果，避免泄漏 URL
+        if (currentComic.value?.images[index] !== image || requestTokens.get(index) !== token) {
           URL.revokeObjectURL(blobUrl);
           throw new Error(`图片 ${index} 加载已取消`);
         }
@@ -336,8 +345,8 @@ export const useComicStore = defineStore("comic", () => {
 
   // 释放指定图片的缓存数据（包括释放 Blob URL）
   function evictImage(index: number) {
-    // 标记淘汰，阻止进行中的同索引加载写回缓存
-    evictedKeys.add(index);
+    // 递增该索引的请求序号，使进行中的旧任务失效（但后续重新加载不受影响）
+    bumpToken(index);
 
     const url = loadedImages.value[index];
     if (url) {
@@ -362,8 +371,8 @@ export const useComicStore = defineStore("comic", () => {
       });
     }
     imageLoadPromises.clear();
+    requestTokens.clear();
     loadedImages.value = {};
-    evictedKeys.clear();
   }
 
   // 清除当前漫画（释放所有 Blob URL）
