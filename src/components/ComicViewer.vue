@@ -114,29 +114,8 @@ async function waitFirstImage(totalImages: number) {
     ]);
 }
 
-// 监听漫画切换
-watch(
-    () => props.comicPath,
-    async (newPath, oldPath) => {
-        if (newPath !== oldPath && oldPath) {
-            // 清理旧状态
-            imageLoader.clearAll();
-            scrollManager.clear();
-
-            // 加载新漫画（后台异步加载，不阻塞）
-            isLoading.value = true;
-            imageLoader.preloadRange(0, props.preloadCount, props.images.length, true);
-
-            // 等待第一张图片加载完成后再隐藏加载提示
-            await waitFirstImage(props.images.length);
-            isLoading.value = false;
-
-            // 恢复新漫画的进度
-            await restoreProgress();
-            emit('ready');
-        }
-    }
-);
+// 说明：父组件用 :key="currentComic.path" 让本组件按漫画重建，
+// 因此不需要再监听 comicPath 变化（重建即重新走 onMounted）。
 
 // 触发懒加载的函数
 function triggerLazyLoad() {
@@ -365,6 +344,10 @@ onMounted(async () => {
     isLoading.value = false;
     await restoreProgress();
     await nextTick();
+
+    // 容器此时已挂载，重建 observer 以绑定正确的滚动 root
+    scrollManager.refreshObserver();
+
     window.addEventListener('keydown', handleKeyDown);
     
     // 添加滚轮事件监听

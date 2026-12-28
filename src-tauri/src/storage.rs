@@ -2,9 +2,16 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use tauri::AppHandle;
 use tauri::Manager;
+
+/// 文件级写锁：串行化所有「读-改-写」操作，避免并发覆盖丢数据
+static FILE_IO_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+
+fn io_lock() -> &'static Mutex<()> {
+    FILE_IO_LOCK.get_or_init(|| Mutex::new(()))
+}
 
 /// 内存缓存，避免每次操作都读写磁盘。
 /// 内部用 Arc 便于在阻塞线程中安全持有（`AppDataCache` 可 Clone）。
@@ -207,11 +214,25 @@ pub fn load_app_data(app: &AppHandle, cache: &AppDataCache) -> Result<AppData, S
     Ok(data)
 }
 
-/// 原子写入：写临时文件 + rename，防止崩溃时数据损坏
+/// 原子写入：写临时文件 + rename，防止崩溃时数据损坏。
+/// 临时文件名带随机后缀，避免并发写入时互相覆盖。
 fn atomic_write(file_path: &PathBuf, content: &str) -> Result<(), String> {
-    let tmp_path = file_path.with_extension("json.tmp");
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+
+    let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
+    let mut tmp_name = file_path
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| "data".to_string());
+    tmp_name.push_str(&format!(".{}.{}.tmp", std::process::id(), seq));
+    let tmp_path = file_path.with_file_name(tmp_name);
+
     fs::write(&tmp_path, content).map_err(|e| format!("无法写入临时文件: {}", e))?;
-    fs::rename(&tmp_path, file_path).map_err(|e| format!("无法重命名临时文件: {}", e))?;
+    if let Err(e) = fs::rename(&tmp_path, file_path) {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(format!("无法重命名临时文件: {}", e));
+    }
     Ok(())
 }
 
@@ -224,7 +245,8 @@ pub fn save_app_data(app: &AppHandle, cache: &AppDataCache, data: &AppData) -> R
     *guard = Some(data.clone());
     drop(guard);
 
-    // 原子写盘
+    // 原子写盘（串行化，避免与其它写入并发互相覆盖）
+    let _io = io_lock().lock().map_err(|e| format!("锁获取失败: {}", e))?;
     let file_path = get_data_file_path(app);
     let content = serde_json::to_string_pretty(data)
         .map_err(|e| format!("无法序列化数据: {}", e))?;
@@ -252,6 +274,8 @@ fn write_progress_file(app: &AppHandle, progress: &HashMap<String, ReadingProgre
 
 /// 保存阅读进度（写入独立文件）
 pub fn save_progress(app: &AppHandle, _cache: &AppDataCache, progress: ReadingProgress) -> Result<(), String> {
+    // 串行化读-改-写，避免并发覆盖
+    let _io = io_lock().lock().map_err(|e| format!("锁获取失败: {}", e))?;
     let mut map = read_progress_file(app)?;
     map.insert(progress.comic_path.clone(), progress);
     write_progress_file(app, &map)
@@ -260,16 +284,28 @@ pub fn save_progress(app: &AppHandle, _cache: &AppDataCache, progress: ReadingPr
 /// 获取阅读进度
 pub fn get_progress(app: &AppHandle, cache: &AppDataCache, comic_path: &str) -> Result<Option<ReadingProgress>, String> {
     // 优先读独立进度文件，若为空则回退旧版合并文件
-    let mut map = read_progress_file(app)?;
-    if map.is_empty() {
-        let data = load_app_data(app, cache)?;
-        if !data.progress.is_empty() {
-            // 迁移到独立文件
-            let _ = write_progress_file(app, &data.progress);
-            map = data.progress;
+    let map = read_progress_file(app)?;
+    if !map.is_empty() {
+        return Ok(map.get(comic_path).cloned());
+    }
+
+    // 独立文件为空：尝试从旧版合并文件迁移
+    // 注意：不要在此处持 io_lock，因为 save_app_data 内部会获取同一把锁
+    let data = load_app_data(app, cache)?;
+    if data.progress.is_empty() {
+        return Ok(None);
+    }
+
+    let migrated = data.progress;
+    {
+        let _io = io_lock().lock().map_err(|e| format!("锁获取失败: {}", e))?;
+        // 再次确认文件仍为空，避免覆盖并发写入的新数据
+        if read_progress_file(app)?.is_empty() {
+            write_progress_file(app, &migrated)?;
         }
     }
-    Ok(map.get(comic_path).cloned())
+
+    Ok(migrated.get(comic_path).cloned())
 }
 
 /// 添加书签

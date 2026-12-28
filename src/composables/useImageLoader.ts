@@ -55,14 +55,25 @@ export function useImageLoader() {
 
     // 按「中心优先、上下交替」的顺序预加载范围
     async function preloadRange(centerIndex: number, preloadCount: number, totalImages: number, force = false) {
-        if (!force && centerIndex === lastPreloadCenter.value) {
-            return;
-        }
-        lastPreloadCenter.value = centerIndex;
-        const myGeneration = generation;
-
         const startIndex = Math.max(0, centerIndex - preloadCount);
         const endIndex = Math.min(totalImages - 1, centerIndex + preloadCount);
+
+        // 范围内还有未加载且未达重试上限的图片时，不应跳过
+        const hasPending = (() => {
+            for (let i = startIndex; i <= endIndex; i++) {
+                if (!loadedImages.value[i] && (errorCounts.value[i] || 0) < MAX_RETRY) {
+                    return true;
+                }
+            }
+            return false;
+        })();
+
+        if (!force && !hasPending && centerIndex === lastPreloadCenter.value) {
+            return;
+        }
+
+        lastPreloadCenter.value = centerIndex;
+        const myGeneration = generation;
 
         if (isDev) console.log(`[懒加载] 中心 ${centerIndex}, 范围 ${startIndex}-${endIndex}`);
 
@@ -90,10 +101,13 @@ export function useImageLoader() {
     }
 
     // 释放范围外的图片（Blob URL 由 store 统一 revoke）
+    // 注意：保护当前可见页，避免因范围边界计算把正在看的图干掉
     function evictOutOfRange(startIndex: number, endIndex: number) {
+        const protectedIndex = lastPreloadCenter.value;
         const indices: number[] = [];
         Object.keys(loadedImages.value).forEach((key) => {
             const index = Number(key);
+            if (index === protectedIndex) return;
             if (index < startIndex || index > endIndex) indices.push(index);
         });
         if (isDev && indices.length > 0) {

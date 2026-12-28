@@ -59,20 +59,6 @@ fn sort_nodes(nodes: &mut [FileNode]) {
     });
 }
 
-/// 检查目录是否包含图片文件
-pub fn directory_has_images(path: &Path) -> (bool, u32) {
-    let mut count = 0u32;
-    if let Ok(entries) = fs::read_dir(path) {
-        for entry in entries.flatten() {
-            let entry_path = entry.path();
-            if entry_path.is_file() && is_image_file(&entry_path) {
-                count += 1;
-            }
-        }
-    }
-    (count > 0, count)
-}
-
 /// 扫描目录并构建文件树
 pub fn scan_directory(path: &str, depth: u32, max_depth: u32) -> Result<FileNode, String> {
     let path = Path::new(path);
@@ -101,10 +87,21 @@ pub fn scan_directory(path: &str, depth: u32, max_depth: u32) -> Result<FileNode
     }
 
     // 如果是目录
-    let (has_direct_images, direct_image_count) = directory_has_images(path);
+    // 先读完目录项，避免统计图片数与递归遍历重复读盘
+    let entries: Vec<fs::DirEntry> = fs::read_dir(path)
+        .map(|it| it.flatten().collect())
+        .unwrap_or_default();
+
+    let direct_image_count = entries
+        .iter()
+        .filter(|e| {
+            let p = e.path();
+            p.is_file() && is_image_file(&p)
+        })
+        .count() as u32;
 
     // 判断是否为漫画目录（直接包含图片）
-    let is_comic = has_direct_images;
+    let is_comic = direct_image_count > 0;
 
     // 如果达到最大深度，不再递归
     if depth >= max_depth {
@@ -119,11 +116,11 @@ pub fn scan_directory(path: &str, depth: u32, max_depth: u32) -> Result<FileNode
         });
     }
 
-    // 读取目录内容
+    // 构建子节点（复用已读目录项）
     let mut children = Vec::new();
 
-    if let Ok(entries) = fs::read_dir(path) {
-        for entry in entries.flatten() {
+    {
+        for entry in entries {
             let entry_path = entry.path();
             let entry_name = entry.file_name().to_string_lossy().to_string();
 
@@ -212,19 +209,54 @@ fn collect_image_paths(path: &str) -> Result<Vec<String>, String> {
 }
 
 /// 获取目录中的图片列表及尺寸（一次 IPC 完成）
+/// 尺寸解析按可用核数并行，避免大漫画串行逐个读文件头
 pub fn get_images_with_dimensions(path: &str) -> Result<Vec<DirectoryImageInfo>, String> {
     let images = collect_image_paths(path)?;
+    if images.is_empty() {
+        return Ok(Vec::new());
+    }
 
-    Ok(images
-        .into_iter()
-        .map(|image_path| {
-            // 只读文件头获取尺寸，失败则留 None 由前端回退
-            let dimensions = image::image_dimensions(&image_path).ok();
-            DirectoryImageInfo {
-                path: image_path,
-                width: dimensions.map(|(w, _)| w),
-                height: dimensions.map(|(_, h)| h),
+    let thread_count = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(4)
+        .min(8)
+        .min(images.len());
+
+    // 按线程数切分，各自处理一段后按原顺序汇总
+    let chunk_size = (images.len() + thread_count - 1) / thread_count;
+    let mut results: Vec<(usize, DirectoryImageInfo)> = Vec::with_capacity(images.len());
+
+    std::thread::scope(|scope| {
+        let mut handles = Vec::new();
+        for (chunk_idx, chunk) in images.chunks(chunk_size.max(1)).enumerate() {
+            let base = chunk_idx * chunk_size;
+            handles.push(scope.spawn(move || {
+                chunk
+                    .iter()
+                    .enumerate()
+                    .map(|(offset, image_path)| {
+                        let dimensions = image::image_dimensions(image_path).ok();
+                        (
+                            base + offset,
+                            DirectoryImageInfo {
+                                path: image_path.clone(),
+                                width: dimensions.map(|(w, _)| w),
+                                height: dimensions.map(|(_, h)| h),
+                            },
+                        )
+                    })
+                    .collect::<Vec<_>>()
+            }));
+        }
+
+        for handle in handles {
+            if let Ok(part) = handle.join() {
+                results.extend(part);
             }
-        })
-        .collect())
+        }
+    });
+
+    // 并行结果按原索引恢复顺序
+    results.sort_by_key(|(idx, _)| *idx);
+    Ok(results.into_iter().map(|(_, info)| info).collect())
 }

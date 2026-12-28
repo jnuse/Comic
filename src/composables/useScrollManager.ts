@@ -19,18 +19,36 @@ export function useScrollManager(comicPath: MaybeRefOrGetter<string>) {
 
     function ensureObserver() {
         if (observer || typeof IntersectionObserver === 'undefined') return;
+        // root 必须是实际的滚动容器；容器未挂载时先不创建，
+        // 否则 root: null 会退化为视口，导致判定错误。
+        if (!viewerRef.value) return;
         observer = new IntersectionObserver(
             (entries) => {
                 if (isZooming.value) return;
                 for (const entry of entries) {
                     const index = Number((entry.target as HTMLElement).dataset.index);
                     if (Number.isNaN(index)) continue;
-                    visibleRatios.set(index, entry.intersectionRatio);
+                    if (entry.isIntersecting) {
+                        visibleRatios.set(index, entry.intersectionRatio);
+                    } else {
+                        // 完全离开视口，清除以免陈旧比例干扰判定
+                        visibleRatios.delete(index);
+                    }
                 }
                 pickMostVisible();
             },
             { root: viewerRef.value, threshold: [0, 0.25, 0.5, 0.75, 1] },
         );
+    }
+
+    // 容器挂载后调用，重建 observer 并重新观察所有已注册图片
+    function refreshObserver() {
+        observer?.disconnect();
+        observer = null;
+        if (imageRefs.size === 0) return;
+        ensureObserver();
+        if (!observer) return;
+        imageRefs.forEach((el) => observer?.observe(el));
     }
 
     // 选可见比例最高的图片作为当前页
@@ -213,6 +231,7 @@ export function useScrollManager(comicPath: MaybeRefOrGetter<string>) {
         scrollPosition,
         isZooming,
         setImageRef,
+        refreshObserver,
         updateCurrentImageIndex,
         handleScroll,
         scrollToImage,

@@ -1,5 +1,5 @@
 <template>
-    <div ref="wrapperRef" class="image-wrapper" :data-index="index" :style="wrapperStyle">
+    <div ref="wrapperRef" class="image-wrapper" :class="sizeClass" :data-index="index" :style="wrapperStyle">
         <img
             v-if="imageSrc"
             :src="imageSrc"
@@ -102,6 +102,12 @@ function handleError() {
     overflow: hidden;
 }
 
+/* fit-height / original：宽度由图片自身决定，不能撑满父容器 */
+.image-wrapper.is-fit-height,
+.image-wrapper.is-original {
+    width: auto;
+}
+
 .comic-image {
     width: 100%;
     height: 100%;
@@ -136,6 +142,13 @@ function handleError() {
     justify-content: center;
     background-color: var(--placeholder-bg);
     color: var(--text-muted);
+}
+
+/* auto 宽度下给占位符一个可用宽度，避免塔成 0 */
+.image-wrapper.is-fit-height .image-placeholder,
+.image-wrapper.is-original .image-placeholder {
+    width: 60vw;
+    min-width: 320px;
 }
 
 .image-name {
