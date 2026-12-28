@@ -60,6 +60,10 @@ pub struct Bookmark {
 pub struct Settings {
     #[serde(default = "default_theme")]
     pub theme: String, // "light" | "dark" | "system"
+    /// 界面风格："quiet" | "paper" | "glass" | "dense"
+    /// 与 theme 正交，旧数据缺少该字段时回落到 quiet
+    #[serde(rename = "uiStyle", default = "default_ui_style")]
+    pub ui_style: String,
     #[serde(rename = "zoomMode", default = "default_zoom_mode_value")]
     pub zoom_mode: String, // "fit-width" | "fit-height" | "original" | "custom"
     #[serde(rename = "customZoom", default = "default_custom_zoom")]
@@ -87,6 +91,10 @@ pub struct Settings {
 
 fn default_theme() -> String {
     "system".to_string()
+}
+
+fn default_ui_style() -> String {
+    "quiet".to_string()
 }
 
 fn default_zoom_mode_value() -> String {

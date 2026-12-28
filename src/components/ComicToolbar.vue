@@ -123,11 +123,14 @@ function cancelEditPage() {
     transform: translateX(-50%);
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: var(--ui-gap);
     padding: 8px 16px;
     background-color: var(--toolbar-bg);
-    border-radius: 24px;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-full);
+    box-shadow: var(--shadow-md);
+    backdrop-filter: blur(18px) saturate(1.4);
+    -webkit-backdrop-filter: blur(18px) saturate(1.4);
     z-index: 50;
     /*
      * 窄窗口保护：
@@ -160,7 +163,7 @@ function cancelEditPage() {
     text-align: center;
     cursor: pointer;
     padding: 4px 8px;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     transition: background-color 0.15s;
 }
 
@@ -178,7 +181,7 @@ function cancelEditPage() {
     width: 50px;
     padding: 4px 6px;
     border: 1px solid var(--primary-color);
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     background-color: var(--input-bg);
     color: var(--text-color);
     font-size: 14px;

@@ -73,7 +73,7 @@ async function handleDelete(id: string) {
   padding: 12px;
   margin-bottom: 8px;
   background-color: var(--item-bg);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   cursor: pointer;
   transition: background-color 0.15s;
 }

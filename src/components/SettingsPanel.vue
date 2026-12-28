@@ -16,6 +16,24 @@
       </div>
     </div>
 
+    <!-- 界面风格 -->
+    <div class="setting-group">
+      <label class="setting-label">界面风格</label>
+      <div class="setting-options">
+        <button
+          v-for="option in uiStyleOptions"
+          :key="option.value"
+          class="option-btn"
+          :class="{ active: settings.uiStyle === option.value }"
+          :title="option.hint"
+          @click="settingsStore.setUiStyle(option.value)"
+        >
+          {{ option.label }}
+        </button>
+      </div>
+      <p class="setting-hint">{{ uiStyleHint }}</p>
+    </div>
+
     <!-- 阅读模式 -->
     <div class="setting-group">
       <label class="setting-label">阅读模式</label>
@@ -197,6 +215,7 @@ import { computed } from "vue";
 import { useSettingsStore } from "../stores";
 import type {
   Theme,
+  UiStyle,
   ZoomMode,
   ReaderMode,
   AspectRatio,
@@ -212,6 +231,18 @@ defineEmits<{
 
 const settingsStore = useSettingsStore();
 const settings = computed(() => settingsStore.settings);
+
+const uiStyleOptions: { value: UiStyle; label: string; hint: string }[] = [
+  { value: "quiet", label: "安静工具", hint: "灰阶为主，强调色只标当前状态" },
+  { value: "paper", label: "漫画纸感", hint: "暖白纸张、墨色描边、橙红点缀" },
+  { value: "glass", label: "玻璃拟态", hint: "半透明模糊、大圆角、冷调渐变" },
+  { value: "dense", label: "密排效率", hint: "高信息密度、紧行距、直角" },
+];
+
+const uiStyleHint = computed(() => {
+  const found = uiStyleOptions.find((o) => o.value === settings.value.uiStyle);
+  return found?.hint ?? "";
+});
 
 const themeOptions: { value: Theme; label: string; icon: string }[] = [
   { value: "light", label: "浅色", icon: "☀️" },
@@ -345,7 +376,7 @@ function handleCustomAspectHeightChange(event: Event) {
   padding: 8px 16px;
   border: 1px solid var(--border-color);
   background-color: var(--btn-bg);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   cursor: pointer;
   font-size: 14px;
   transition: all 0.15s;
@@ -357,14 +388,10 @@ function handleCustomAspectHeightChange(event: Event) {
 
 .option-btn.active {
   background-color: var(--primary-color);
-  color: white;
+  color: var(--primary-fg);
   border-color: var(--primary-color);
 }
 
-/* 深色主题的 --primary-color 是亮蓝，白字对比度仅 2.54，改用深色文字 */
-.dark .option-btn.active {
-  color: #0b1220;
-}
 
 .slider-group {
   display: flex;
@@ -378,7 +405,7 @@ function handleCustomAspectHeightChange(event: Event) {
   height: 4px;
   appearance: none;
   background-color: var(--slider-bg);
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
 }
 
@@ -416,7 +443,7 @@ function handleCustomAspectHeightChange(event: Event) {
   width: 60px;
   padding: 8px;
   border: 1px solid var(--border-color);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background-color: var(--input-bg);
   color: var(--text-color);
   font-size: 14px;

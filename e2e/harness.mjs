@@ -42,6 +42,7 @@ export function stopVite() {
 /** 默认设置 */
 export const defaultSettings = {
     theme: 'light',
+    uiStyle: 'quiet',
     zoomMode: 'fit-width',
     customZoom: 100,
     preloadPages: 1,

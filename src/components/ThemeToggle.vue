@@ -52,7 +52,7 @@ function toggleTheme() {
     height: 40px;
     border: none;
     background-color: var(--btn-bg);
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     cursor: pointer;
     display: flex;
     align-items: center;

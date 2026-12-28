@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type {
   Settings,
   Theme,
+  UiStyle,
   ZoomMode,
   ReaderMode,
   AspectRatio,
@@ -33,6 +34,13 @@ export const useSettingsStore = defineStore("settings", () => {
   // 是否为暗色模式
   const isDark = computed(() => actualTheme.value === "dark");
 
+  /** 校验界面风格合法性，未知值回落到 quiet */
+  function normalizeUiStyle(value: unknown): UiStyle {
+    return value === "paper" || value === "glass" || value === "dense"
+      ? value
+      : "quiet";
+  }
+
   // 加载设置
   // 校验阅读模式合法性（兼容旧数据中已废弃的取值，如 "webtoon"）
   function normalizeReadingMode(value: unknown): ReadingMode {
@@ -48,6 +56,7 @@ export const useSettingsStore = defineStore("settings", () => {
       settings.value = { ...defaultSettings, ...data };
       // 兜底：旧版本可能存了已移除的模式
       settings.value.readingMode = normalizeReadingMode(settings.value.readingMode);
+      settings.value.uiStyle = normalizeUiStyle(settings.value.uiStyle);
     } catch (e) {
       console.error("加载设置失败:", e);
       // 使用默认设置
@@ -83,6 +92,12 @@ export const useSettingsStore = defineStore("settings", () => {
   // 设置主题
   function setTheme(theme: Theme) {
     settings.value.theme = theme;
+    saveSettings();
+  }
+
+  // 设置界面风格
+  function setUiStyle(style: UiStyle) {
+    settings.value.uiStyle = style;
     saveSettings();
   }
 
@@ -178,6 +193,7 @@ export const useSettingsStore = defineStore("settings", () => {
     saveSettings,
     saveSettingsNow,
     setTheme,
+    setUiStyle,
     setZoomMode,
     setCustomZoom,
     setPreloadPages,

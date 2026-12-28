@@ -35,16 +35,37 @@ export async function audit(page) {
             return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 };
         };
 
-        /** 向上找第一个不透明的背景色 */
+        /**
+         * 计算元素的实际背景色。
+         * 半透明层（如玻璃风格的工具栏）不能跳过——必须与下层颜色
+         * 逐层混合（alpha compositing），否则会误判成下层深色背景，
+         * 得出"文字对比度只有 1.17"的假阳性。
+         */
         const effectiveBg = (el) => {
+            const layers = [];
             let cur = el;
-            while (cur && cur !== document.documentElement) {
+            while (cur) {
                 const c = parse(getComputedStyle(cur).backgroundColor);
-                if (c && c.a > 0.9) return c;
+                if (c && c.a > 0) {
+                    layers.push(c);
+                    // 完全不透明则停止向上累积
+                    if (c.a >= 0.999) break;
+                }
                 cur = cur.parentElement;
             }
-            const c = parse(getComputedStyle(document.body).backgroundColor);
-            return c && c.a > 0.9 ? c : { r: 255, g: 255, b: 255, a: 1 };
+            // 从最底层开始，自下而上混合
+            let base = { r: 255, g: 255, b: 255, a: 1 };
+            for (let i = layers.length - 1; i >= 0; i--) {
+                const top = layers[i];
+                const a = top.a;
+                base = {
+                    r: top.r * a + base.r * (1 - a),
+                    g: top.g * a + base.g * (1 - a),
+                    b: top.b * a + base.b * (1 - a),
+                    a: 1,
+                };
+            }
+            return { r: Math.round(base.r), g: Math.round(base.g), b: Math.round(base.b), a: 1 };
         };
 
         const rectOf = (el) => {

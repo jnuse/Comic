@@ -147,6 +147,135 @@ export async function run(ctx) {
         await app.browser.close();
     });
 
+    await test('4 种界面风格都能应用到 html[data-ui-style]', async () => {
+        const app = await boot({ theme: 'light', uiStyle: 'quiet' });
+        // 选项在设置面板内，必须先打开面板
+        await app.page.locator('.icon-btn[title="设置"]').click();
+        await app.page.waitForTimeout(500);
+
+        const LABEL = { paper: '漫画纸感', glass: '玻璃拟态', dense: '密排效率', quiet: '安静工具' };
+        for (const style of ['paper', 'glass', 'dense', 'quiet']) {
+            // 走真实点击路径，而不是直接改 dataset
+            await app.page.locator('.settings-panel .option-btn', { hasText: LABEL[style] }).click();
+            await app.page.waitForTimeout(400);
+            const applied = await app.page.evaluate(() => document.documentElement.dataset.uiStyle);
+            const saved = await app.page.evaluate(() => window.__STATE__.settings.uiStyle);
+            assertEqual(applied, style, `html[data-ui-style] 应为 ${style}`);
+            assertEqual(saved, style, `设置应持久化 uiStyle=${style}`);
+        }
+        await app.browser.close();
+    });
+
+    await test('每种风格都产出不同的视觉令牌', async () => {
+        const app = await boot({ theme: 'light', uiStyle: 'quiet' });
+        const snap = async () =>
+            app.page.evaluate(() => {
+                const cs = getComputedStyle(document.documentElement);
+                const pick = (n) => cs.getPropertyValue(n).trim();
+                return {
+                    bg: pick('--bg-color'),
+                    primary: pick('--primary-color'),
+                    radius: pick('--radius-md'),
+                    sidebar: pick('--sidebar-bg'),
+                };
+            });
+
+        const seen = {};
+        for (const style of ['quiet', 'paper', 'glass', 'dense']) {
+            await app.page.evaluate((v) => {
+                document.documentElement.dataset.uiStyle = v;
+            }, style);
+            await app.page.waitForTimeout(200);
+            seen[style] = await snap();
+        }
+
+        // 每种风格的主色必须不同，否则说明变量没生效
+        const primaries = Object.values(seen).map((s) => s.primary);
+        assertEqual(new Set(primaries).size, 4, `4 种风格的主色应各不相同，实际 ${JSON.stringify(primaries)}`);
+
+        // 圆角也应有区分（paper 最小、glass 最大）
+        const radii = Object.entries(seen).map(([k, v]) => `${k}=${v.radius}`);
+        assert(seen.paper.radius !== seen.glass.radius, `纸感与玻璃的圆角应不同：${radii.join(', ')}`);
+        assert(seen.dense.radius !== seen.glass.radius, `密排与玻璃的圆角应不同：${radii.join(', ')}`);
+
+        await app.browser.close();
+    });
+
+    await test('8 种风格×明暗组合都无低对比度', async () => {
+        const app = await boot({ theme: 'light', uiStyle: 'quiet' });
+        // 打开设置面板，这样面板内的控件也会被审计到
+        await app.page.locator('.icon-btn[title="设置"]').click();
+        await app.page.waitForTimeout(500);
+
+        const bad = [];
+        for (const theme of ['light', 'dark']) {
+            for (const style of ['quiet', 'paper', 'glass', 'dense']) {
+                await app.page.evaluate(([t, st]) => {
+                    document.documentElement.dataset.uiStyle = st;
+                    document.querySelector('.app').classList.toggle('dark', t === 'dark');
+                }, [theme, style]);
+                await app.page.waitForTimeout(350);
+
+                const low = lowContrast(await audit(app.page), 3.0);
+                if (low.length > 0) {
+                    bad.push(
+                        `${style}/${theme}: ` +
+                            low.slice(0, 3).map((l) => `${l.sel}「${l.text || l.title}」${l.ratio}`).join('、'),
+                    );
+                }
+            }
+        }
+        assertEqual(bad.length, 0, `低对比度组合 ${bad.length} 个 -> ${bad.join(' ;; ')}`);
+        await app.browser.close();
+    });
+
+    await test('切换风格后布局稳定性不受影响（不改变当前图片）', async () => {
+        const app = await boot({ theme: 'light', uiStyle: 'quiet' });
+        await app.page.evaluate(() => {
+            const v = document.querySelector('.comic-viewer');
+            v.scrollTop = 400;
+            v.dispatchEvent(new Event('scroll'));
+        });
+        await app.page.waitForTimeout(900);
+        const before = await app.page.evaluate(() => {
+            const v = document.querySelector('.comic-viewer');
+            const vr = v.getBoundingClientRect();
+            const els = [...document.querySelectorAll('[data-image-index]')].map((el) => ({
+                index: Number(el.dataset.imageIndex),
+                rect: el.getBoundingClientRect(),
+            }));
+            els.sort((a, b) => a.index - b.index);
+            return els.find((x) => x.rect.bottom > vr.top + 4)?.index ?? -1;
+        });
+
+        await app.page.evaluate(() => { document.documentElement.dataset.uiStyle = 'glass'; });
+        await app.page.waitForTimeout(800);
+        const after = await app.page.evaluate(() => {
+            const v = document.querySelector('.comic-viewer');
+            const vr = v.getBoundingClientRect();
+            const els = [...document.querySelectorAll('[data-image-index]')].map((el) => ({
+                index: Number(el.dataset.imageIndex),
+                rect: el.getBoundingClientRect(),
+            }));
+            els.sort((a, b) => a.index - b.index);
+            return els.find((x) => x.rect.bottom > vr.top + 4)?.index ?? -1;
+        });
+
+        assertEqual(after, before, '切换风格不应改变当前显示的图片');
+        await app.browser.close();
+    });
+
+    await test('设置面板展示全部 4 种风格选项', async () => {
+        const app = await boot({ theme: 'light', uiStyle: 'quiet' });
+        await app.page.locator('.icon-btn[title="设置"]').click();
+        await app.page.waitForTimeout(500);
+        const text = await app.page.locator('.settings-panel').innerText();
+        for (const label of ['界面风格', '安静工具', '漫画纸感', '玻璃拟态', '密排效率']) {
+            assert(text.includes(label), `设置面板应包含「${label}」，实际：${text.slice(0, 200)}`);
+        }
+        await app.browser.close();
+    });
+
     await test('两个面板结构一致（共用 SidePanel 外壳）', async () => {
         const app = await boot({ theme: 'light' });
 

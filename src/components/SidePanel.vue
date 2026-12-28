@@ -48,7 +48,7 @@ defineEmits<{
   width: 320px;
   background-color: var(--panel-bg);
   border-left: 1px solid var(--border-color);
-  box-shadow: -4px 0 16px rgba(0, 0, 0, 0.15);
+  box-shadow: var(--shadow-panel);
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -77,7 +77,7 @@ defineEmits<{
   opacity: 0.6;
   transition: opacity 0.15s;
   padding: 4px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 
 .close-btn:hover {

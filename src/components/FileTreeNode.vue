@@ -147,7 +147,7 @@ onUnmounted(() => {
     align-items: center;
     padding: 2px 8px;
     cursor: pointer;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     transition: background-color 0.15s;
 }
 
@@ -161,7 +161,7 @@ onUnmounted(() => {
 
 .node-content.is-active {
     background: linear-gradient(90deg, rgba(59, 130, 246, 0.2) 0%, rgba(59, 130, 246, 0.1) 100%);
-    border-left: 3px solid #3b82f6;
+    border-left: 3px solid var(--primary-color);
     padding-left: 5px;
     /* 用主题色而非写死值：深色主题下 #3b82f6 在深底上对比度仅 3.4 */
     color: var(--primary-color);
@@ -236,7 +236,7 @@ onUnmounted(() => {
     position: absolute;
     background-color: var(--bg-color);
     border: 1px solid var(--border-color);
-    border-radius: 6px;
+    border-radius: var(--radius-md);
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
     padding: 4px;
     z-index: 1000;
@@ -249,7 +249,7 @@ onUnmounted(() => {
     gap: 8px;
     padding: 8px 12px;
     cursor: pointer;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     transition: background-color 0.15s;
     font-size: 13px;
 }

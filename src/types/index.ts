@@ -67,6 +67,12 @@ export interface Bookmark {
 // 主题类型
 export type Theme = "light" | "dark" | "system";
 
+/**
+ * 界面风格（与明暗主题正交，可自由组合）。
+ * quiet 安静工具 / paper 漫画纸感 / glass 玻璃拟态 / dense 密排效率
+ */
+export type UiStyle = "quiet" | "paper" | "glass" | "dense";
+
 // 缩放模式
 export type ZoomMode = "fit-width" | "fit-height" | "original" | "custom";
 
@@ -107,6 +113,8 @@ export type AspectRatio =
 // 设置
 export interface Settings {
   theme: Theme;
+  /** 界面风格 */
+  uiStyle: UiStyle;
   zoomMode: ZoomMode;
   customZoom: number;
   /** 预加载页数：当前页前后各预加载多少「页」 */
@@ -138,6 +146,7 @@ export interface AppData {
 // 默认设置
 export const defaultSettings: Settings = {
   theme: "system",
+  uiStyle: "quiet",
   zoomMode: "fit-width",
   customZoom: 100,
   preloadPages: 3,

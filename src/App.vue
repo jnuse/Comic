@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue';
+import { ref, onMounted, computed, watchEffect } from 'vue';
 import { open } from '@tauri-apps/plugin-dialog';
 import FileTree from './components/FileTree.vue';
 import ComicViewer from './components/ComicViewer.vue';
@@ -20,6 +20,17 @@ const errorList = errorLog.errors;
 const hasErrors = errorLog.hasErrors;
 // 错误面板折叠状态（正常使用时收起，避免遮挡内容）
 const errorCollapsed = ref(false);
+
+/*
+ * 界面风格写入 <html data-ui-style>：
+ * 设计令牌按 [data-ui-style="..."] 定义在全局样式里，
+ * 放在 html 上而非 .app 上，是为了让 panel、toolbar 等
+ * 被 teleport 或 fixed 定位的元素也能继承到变量。
+ */
+watchEffect(() => {
+  const style = settingsStore.settings.uiStyle ?? 'quiet';
+  document.documentElement.dataset.uiStyle = style;
+});
 
 // 状态
 const showBookmarks = ref(false);
@@ -300,51 +311,296 @@ onMounted(async () => {
 
 <style>
 /* CSS 变量 - 浅色主题 */
-:root {
+/* ============================================================
+   设计令牌：风格（data-ui-style）× 明暗（.dark）两个正交维度
+   风格通过 html[data-ui-style] 切换，明暗通过 .dark 类切换
+   ============================================================ */
+
+/* ---------- 风格 A：安静工具（默认） ---------- */
+:root,
+[data-ui-style="quiet"] {
   --bg-color: #ffffff;
-  --text-color: #1a1a1a;
-  --text-muted: #666666;
-  --border-color: #e0e0e0;
-  --hover-bg: rgba(0, 0, 0, 0.05);
+  --text-color: #18181b;
+  --text-muted: #71717a;
+  --text-faint: #a1a1aa;
+  --border-color: #e4e4e7;
+  --border-soft: #f0f0f2;
+  --hover-bg: rgba(0, 0, 0, 0.045);
   --primary-color: #3b82f6;
-  --primary-bg: rgba(59, 130, 246, 0.1);
+  --primary-bg: rgba(59, 130, 246, 0.10);
+  --primary-fg: #ffffff;
   --accent-color: #8b5cf6;
-  --btn-bg: #f5f5f5;
-  --btn-hover-bg: #ebebeb;
+  --btn-bg: #f4f4f5;
+  --btn-hover-bg: #ebebed;
   --panel-bg: #ffffff;
-  --sidebar-bg: #f8f9fa;
-  --item-bg: #f5f5f5;
-  --item-hover-bg: #ebebeb;
-  --viewer-bg: #1a1a1a;
-  --toolbar-bg: rgba(255, 255, 255, 0.95);
-  --placeholder-bg: #f0f0f0;
-  --progress-bg: rgba(0, 0, 0, 0.1);
-  --slider-bg: #e0e0e0;
+  --sidebar-bg: #fafafa;
+  --item-bg: #f4f4f5;
+  --item-hover-bg: #ebebed;
+  --viewer-bg: #0d0d0f;
+  --toolbar-bg: rgba(250, 250, 250, 0.92);
+  --placeholder-bg: #f4f4f5;
+  --progress-bg: rgba(0, 0, 0, 0.10);
+  --slider-bg: #e4e4e7;
   --input-bg: #ffffff;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-full: 999px;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.10);
+  --shadow-panel: -12px 0 40px rgba(0, 0, 0, 0.16);
+
+  --title-weight: 650;
+  --ui-gap: 12px;
 }
 
-/* 深色主题 */
-.dark {
-  --bg-color: #1a1a1a;
-  --text-color: #f0f0f0;
-  --text-muted: #888888;
-  --border-color: #333333;
-  --hover-bg: rgba(255, 255, 255, 0.08);
-  --primary-color: #60a5fa;
-  --primary-bg: rgba(96, 165, 250, 0.15);
+[data-ui-style="quiet"].dark {
+  --bg-color: #131316;
+  --text-color: #ededf0;
+  --text-muted: #8b8b94;
+  --text-faint: #5f5f68;
+  --border-color: #2b2b30;
+  --border-soft: #222226;
+  --hover-bg: rgba(255, 255, 255, 0.06);
+  --primary-color: #6ea8fe;
+  --primary-bg: rgba(110, 168, 254, 0.14);
+  --primary-fg: #0b1220;
   --accent-color: #a78bfa;
-  --btn-bg: #2a2a2a;
-  --btn-hover-bg: #3a3a3a;
-  --panel-bg: #242424;
-  --sidebar-bg: #1e1e1e;
-  --item-bg: #2a2a2a;
-  --item-hover-bg: #3a3a3a;
-  --viewer-bg: #0a0a0a;
-  --toolbar-bg: rgba(40, 40, 40, 0.95);
-  --placeholder-bg: #2a2a2a;
-  --progress-bg: rgba(255, 255, 255, 0.1);
-  --slider-bg: #444444;
-  --input-bg: #2a2a2a;
+  --btn-bg: #1f1f23;
+  --btn-hover-bg: #2a2a30;
+  --panel-bg: #17171a;
+  --sidebar-bg: #141417;
+  --item-bg: #1f1f23;
+  --item-hover-bg: #2a2a30;
+  --viewer-bg: #070708;
+  --toolbar-bg: rgba(30, 30, 34, 0.94);
+  --placeholder-bg: #1f1f23;
+  --progress-bg: rgba(255, 255, 255, 0.10);
+  --slider-bg: #3a3a40;
+  --input-bg: #1f1f23;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.5);
+  --shadow-panel: -12px 0 40px rgba(0, 0, 0, 0.55);
+}
+
+/* ---------- 风格 B：漫画纸感 ---------- */
+[data-ui-style="paper"] {
+  --bg-color: #faf7f2;
+  --text-color: #1f1b16;
+  --text-muted: #7a6f60;
+  --text-faint: #a89c8a;
+  --border-color: #d9cfbe;
+  --border-soft: #e8dfd1;
+  --hover-bg: rgba(120, 90, 50, 0.07);
+  --primary-color: #d9482b;
+  --primary-bg: rgba(217, 72, 43, 0.10);
+  --primary-fg: #fff8f4;
+  --accent-color: #b8860b;
+  --btn-bg: #f0e9dd;
+  --btn-hover-bg: #e8dfd1;
+  --panel-bg: #faf7f2;
+  --sidebar-bg: #f5f0e8;
+  --item-bg: #f0e9dd;
+  --item-hover-bg: #e8dfd1;
+  --viewer-bg: #14110d;
+  --toolbar-bg: rgba(250, 247, 242, 0.94);
+  --placeholder-bg: #efe8dc;
+  --progress-bg: rgba(31, 27, 22, 0.12);
+  --slider-bg: #d9cfbe;
+  --input-bg: #fffdfa;
+
+  --radius-sm: 2px;
+  --radius-md: 3px;
+  --radius-lg: 4px;
+  --radius-full: 6px;
+
+  --shadow-sm: 1px 1px 0 rgba(31, 27, 22, 0.10);
+  --shadow-md: 2px 2px 0 rgba(31, 27, 22, 0.12);
+  --shadow-panel: -3px 0 0 rgba(31, 27, 22, 0.16);
+
+  --title-weight: 800;
+  --ui-gap: 12px;
+}
+
+[data-ui-style="paper"].dark {
+  --bg-color: #1a1713;
+  --text-color: #f0e9dd;
+  --text-muted: #a2937f;
+  --text-faint: #6d6152;
+  --border-color: #3a332a;
+  --border-soft: #2c261f;
+  --hover-bg: rgba(240, 226, 200, 0.07);
+  --primary-color: #ef6a4a;
+  --primary-bg: rgba(239, 106, 74, 0.14);
+  --primary-fg: #1a1713;
+  --accent-color: #d4a017;
+  --btn-bg: #2a251e;
+  --btn-hover-bg: #332d25;
+  --panel-bg: #201c17;
+  --sidebar-bg: #1d1a15;
+  --item-bg: #2a251e;
+  --item-hover-bg: #332d25;
+  --viewer-bg: #0d0b09;
+  --toolbar-bg: rgba(32, 28, 23, 0.95);
+  --placeholder-bg: #2a251e;
+  --progress-bg: rgba(240, 233, 221, 0.12);
+  --slider-bg: #3a332a;
+  --input-bg: #2a251e;
+
+  --shadow-sm: 1px 1px 0 rgba(0, 0, 0, 0.35);
+  --shadow-md: 2px 2px 0 rgba(0, 0, 0, 0.35);
+  --shadow-panel: -3px 0 0 rgba(0, 0, 0, 0.4);
+}
+
+/* ---------- 风格 C：玻璃拟态 ---------- */
+[data-ui-style="glass"] {
+  --bg-color: #eef1f7;
+  --text-color: #1b2233;
+  --text-muted: #64708a;
+  --text-faint: #98a2b8;
+  --border-color: rgba(140, 158, 190, 0.28);
+  --border-soft: rgba(140, 158, 190, 0.18);
+  --hover-bg: rgba(255, 255, 255, 0.55);
+  --primary-color: #635bff;
+  --primary-bg: rgba(99, 91, 255, 0.14);
+  --primary-fg: #ffffff;
+  --accent-color: #06b6d4;
+  --btn-bg: rgba(255, 255, 255, 0.55);
+  --btn-hover-bg: rgba(255, 255, 255, 0.8);
+  --panel-bg: rgba(255, 255, 255, 0.72);
+  --sidebar-bg: rgba(255, 255, 255, 0.62);
+  --item-bg: rgba(255, 255, 255, 0.5);
+  --item-hover-bg: rgba(255, 255, 255, 0.75);
+  --viewer-bg: #10131c;
+  /* 工具栏浮在漫画之上，透明度不能太低，否则文字对比度不足 */
+  --toolbar-bg: rgba(252, 253, 255, 0.90);
+  --placeholder-bg: rgba(255, 255, 255, 0.4);
+  --progress-bg: rgba(31, 45, 80, 0.12);
+  --slider-bg: rgba(140, 158, 190, 0.35);
+  --input-bg: rgba(255, 255, 255, 0.7);
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 20px;
+  --radius-full: 999px;
+
+  --shadow-sm: 0 2px 8px rgba(31, 45, 80, 0.06);
+  --shadow-md: 0 8px 28px rgba(31, 45, 80, 0.12);
+  --shadow-panel: -12px 0 44px rgba(20, 30, 60, 0.22);
+
+  --title-weight: 600;
+  --ui-gap: 14px;
+}
+
+[data-ui-style="glass"].dark {
+  --bg-color: #0e1119;
+  --text-color: #e8ecf6;
+  --text-muted: #919bb2;
+  --text-faint: #616b81;
+  --border-color: rgba(255, 255, 255, 0.10);
+  --border-soft: rgba(255, 255, 255, 0.06);
+  --hover-bg: rgba(255, 255, 255, 0.09);
+  --primary-color: #8b83ff;
+  --primary-bg: rgba(139, 131, 255, 0.18);
+  --primary-fg: #0e1119;
+  --accent-color: #22d3ee;
+  --btn-bg: rgba(40, 48, 68, 0.5);
+  --btn-hover-bg: rgba(52, 62, 86, 0.7);
+  --panel-bg: rgba(30, 36, 52, 0.72);
+  --sidebar-bg: rgba(30, 36, 52, 0.62);
+  --item-bg: rgba(40, 48, 68, 0.5);
+  --item-hover-bg: rgba(52, 62, 86, 0.7);
+  --viewer-bg: #06080d;
+  --toolbar-bg: rgba(34, 41, 58, 0.94);
+  --placeholder-bg: rgba(40, 48, 68, 0.5);
+  --progress-bg: rgba(255, 255, 255, 0.12);
+  --slider-bg: rgba(255, 255, 255, 0.16);
+  --input-bg: rgba(40, 48, 68, 0.6);
+
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 8px 28px rgba(0, 0, 0, 0.5);
+  --shadow-panel: -12px 0 44px rgba(0, 0, 0, 0.55);
+}
+
+[data-ui-style="glass"] {
+  /* 玻璃风格需要背景渐变才看得出层次 */
+  background: linear-gradient(150deg, #eef1f7 0%, #e4ebf7 45%, #eaedf8 100%);
+}
+
+[data-ui-style="glass"].dark {
+  background: linear-gradient(150deg, #0e1119 0%, #131828 45%, #0f131d 100%);
+}
+
+/* ---------- 风格 D：密排效率 ---------- */
+[data-ui-style="dense"] {
+  --bg-color: #ffffff;
+  --text-color: #101014;
+  --text-muted: #5c5c66;
+  --text-faint: #8e8e99;
+  --border-color: #d8d8de;
+  --border-soft: #e8e8ec;
+  --hover-bg: rgba(0, 0, 0, 0.055);
+  --primary-color: #2563eb;
+  --primary-bg: rgba(37, 99, 235, 0.10);
+  --primary-fg: #ffffff;
+  --accent-color: #7c3aed;
+  --btn-bg: #f2f2f5;
+  --btn-hover-bg: #e8e8ec;
+  --panel-bg: #ffffff;
+  --sidebar-bg: #f6f6f8;
+  --item-bg: #f2f2f5;
+  --item-hover-bg: #e8e8ec;
+  --viewer-bg: #0a0a0b;
+  --toolbar-bg: rgba(246, 246, 248, 0.96);
+  --placeholder-bg: #f2f2f5;
+  --progress-bg: rgba(0, 0, 0, 0.12);
+  --slider-bg: #d8d8de;
+  --input-bg: #ffffff;
+
+  --radius-sm: 0px;
+  --radius-md: 2px;
+  --radius-lg: 3px;
+  --radius-full: 4px;
+
+  --shadow-sm: none;
+  --shadow-md: 0 2px 8px rgba(0, 0, 0, 0.12);
+  --shadow-panel: -1px 0 0 rgba(0, 0, 0, 0.12);
+
+  --title-weight: 600;
+  --ui-gap: 6px;
+}
+
+[data-ui-style="dense"].dark {
+  --bg-color: #0d0d0f;
+  --text-color: #f0f0f2;
+  --text-muted: #85858f;
+  --text-faint: #5a5a63;
+  --border-color: #26262b;
+  --border-soft: #1e1e22;
+  --hover-bg: rgba(255, 255, 255, 0.07);
+  --primary-color: #7aa2ff;
+  --primary-bg: rgba(122, 162, 255, 0.14);
+  --primary-fg: #0b1220;
+  --accent-color: #a78bfa;
+  --btn-bg: #1c1c20;
+  --btn-hover-bg: #26262c;
+  --panel-bg: #141417;
+  --sidebar-bg: #111114;
+  --item-bg: #1c1c20;
+  --item-hover-bg: #26262c;
+  --viewer-bg: #050506;
+  --toolbar-bg: rgba(20, 20, 23, 0.96);
+  --placeholder-bg: #1c1c20;
+  --progress-bg: rgba(255, 255, 255, 0.12);
+  --slider-bg: #26262b;
+  --input-bg: #1c1c20;
+
+  --shadow-sm: none;
+  --shadow-md: 0 2px 8px rgba(0, 0, 0, 0.5);
+  --shadow-panel: -1px 0 0 rgba(255, 255, 255, 0.08);
 }
 
 * {
@@ -360,11 +616,21 @@ body,
   overflow: hidden;
 }
 
+/* 纸感风格：极淡网点纹理，模拟印刷纸张 */
+[data-ui-style="paper"] .main-content::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 4px 4px;
+}
+
 body {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-  background-color: var(--bg-color);
+  background: var(--bg-color);
   color: var(--text-color);
-  transition: background-color 0.3s, color 0.3s;
+  transition: background 0.3s, color 0.3s;
 }
 
 /*
@@ -433,7 +699,7 @@ button:disabled {
   border: 1px solid #fca5a5;
   background: transparent;
   color: #fee2e2;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
   font-size: 12px;
 }
@@ -543,7 +809,7 @@ button:disabled {
   height: 40px;
   border: none;
   background-color: var(--btn-bg);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   cursor: pointer;
   font-size: 18px;
   display: flex;
@@ -561,8 +827,8 @@ button:disabled {
   padding: 12px 16px;
   border: none;
   background-color: var(--primary-color);
-  color: white;
-  border-radius: 8px;
+  color: var(--primary-fg);
+  border-radius: var(--radius-md);
   font-size: 14px;
   font-weight: 500;
   cursor: pointer;
@@ -573,13 +839,6 @@ button:disabled {
   opacity: 0.9;
 }
 
-/*
- * 深色主题的 --primary-color 是亮蓝 (#60a5fa)，白字压在上面
- * 对比度只有 2.54，改用深色文字。
- */
-.dark .select-folder-btn {
-  color: #0b1220;
-}
 
 .file-tree-container {
   flex: 1;
@@ -594,6 +853,8 @@ button:disabled {
   align-items: center;
   justify-content: center;
   overflow: hidden;
+  /* 纸感风格的网点纹理以它为定位基准 */
+  position: relative;
 }
 
 /* 嵌入式阅读器 */

@@ -1,0 +1,1096 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-style="quiet" data-theme="light" data-icons="line">
+<head>
+<meta charset="UTF-8">
+<title>Comic Reader · 视觉方案原型</title>
+<style>
+/* ============================================================
+   图标精灵：24×24 视框，统一 stroke 由 currentColor 控制
+   ============================================================ */
+.sprite { display: none; }
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+/* 元素自身的 display 会盖掉 hidden 属性，需要显式兜底 */
+[hidden] { display: none !important; }
+
+:root {
+  --font-ui: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+             'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+}
+
+/* ============================================================
+   方案 A：安静的工具风（Quiet Tool）
+   灰阶为主，强调色只用于「当前状态」
+   ============================================================ */
+[data-style="quiet"] {
+  --bg:           #ffffff;
+  --surface:      #fafafa;
+  --surface-2:    #f4f4f5;
+  --text:         #18181b;
+  --text-muted:   #71717a;
+  --text-faint:   #a1a1aa;
+  --border:       #e4e4e7;
+  --border-soft:  #f0f0f2;
+  --hover:        rgba(0, 0, 0, .045);
+  --accent:       #3b82f6;
+  --accent-soft:  rgba(59, 130, 246, .10);
+  --accent-fg:    #ffffff;
+  --viewer-bg:    #0d0d0f;
+  --toolbar-bg:   rgba(250, 250, 250, .92);
+
+  --r-sm: 4px;
+  --r-md: 6px;
+  --r-lg: 10px;
+  --r-full: 999px;
+
+  --sh-sm: 0 1px 2px rgba(0, 0, 0, .05);
+  --sh-md: 0 4px 14px rgba(0, 0, 0, .10);
+  --sh-lg: 0 10px 32px rgba(0, 0, 0, .14);
+
+  --ic-stroke: 1.75;
+  --title-weight: 650;
+  --gap: 12px;
+  --row-h: 30px;
+  --sep: 1px;
+}
+
+[data-style="quiet"][data-theme="dark"] {
+  --bg:           #131316;
+  --surface:      #17171a;
+  --surface-2:    #1f1f23;
+  --text:         #ededf0;
+  --text-muted:   #8b8b94;
+  --text-faint:   #5f5f68;
+  --border:       #2b2b30;
+  --border-soft:  #222226;
+  --hover:        rgba(255, 255, 255, .06);
+  --accent:       #6ea8fe;
+  --accent-soft:  rgba(110, 168, 254, .14);
+  --accent-fg:    #0b1220;
+  --viewer-bg:    #070708;
+  --toolbar-bg:   rgba(30, 30, 34, .94);
+  --sh-md: 0 4px 14px rgba(0, 0, 0, .5);
+  --sh-lg: 0 10px 32px rgba(0, 0, 0, .6);
+}
+
+/* ============================================================
+   方案 B：漫画纸感（Paper）
+   暖白纸张、墨色描边、橙红点缀
+   ============================================================ */
+[data-style="paper"] {
+  --bg:           #faf7f2;
+  --surface:      #f5f0e8;
+  --surface-2:    #efe8dc;
+  --text:         #1f1b16;
+  --text-muted:   #7a6f60;
+  --text-faint:   #a89c8a;
+  --border:       #d9cfbe;
+  --border-soft:  #e8dfd1;
+  --hover:        rgba(120, 90, 50, .07);
+  --accent:       #d9482b;
+  --accent-soft:  rgba(217, 72, 43, .10);
+  --accent-fg:    #fff8f4;
+  --viewer-bg:    #14110d;
+  --toolbar-bg:   rgba(250, 247, 242, .94);
+
+  --r-sm: 2px;
+  --r-md: 3px;
+  --r-lg: 4px;
+  --r-full: 6px;
+
+  --sh-sm: 1px 1px 0 rgba(31, 27, 22, .10);
+  --sh-md: 2px 2px 0 rgba(31, 27, 22, .12);
+  --sh-lg: 3px 3px 0 rgba(31, 27, 22, .14);
+
+  --ic-stroke: 2;
+  --title-weight: 800;
+  --gap: 12px;
+  --row-h: 30px;
+  --sep: 2px;
+}
+
+[data-style="paper"][data-theme="dark"] {
+  --bg:           #1a1713;
+  --surface:      #201c17;
+  --surface-2:    #2a251e;
+  --text:         #f0e9dd;
+  --text-muted:   #a2937f;
+  --text-faint:   #6d6152;
+  --border:       #3a332a;
+  --border-soft:  #2c261f;
+  --hover:        rgba(240, 226, 200, .07);
+  --accent:       #ef6a4a;
+  --accent-soft:  rgba(239, 106, 74, .14);
+  --accent-fg:    #1a1713;
+  --viewer-bg:    #0d0b09;
+  --toolbar-bg:   rgba(32, 28, 23, .95);
+  --sh-md: 2px 2px 0 rgba(0, 0, 0, .35);
+  --sh-lg: 3px 3px 0 rgba(0, 0, 0, .4);
+}
+
+/* ============================================================
+   方案 C：玻璃拟态（Glass）
+   半透明模糊、大圆角、冷调渐变
+   ============================================================ */
+[data-style="glass"] {
+  --bg:           #eef1f7;
+  --surface:      rgba(255, 255, 255, .62);
+  --surface-2:    rgba(255, 255, 255, .48);
+  --text:         #1b2233;
+  --text-muted:   #64708a;
+  --text-faint:   #98a2b8;
+  --border:       rgba(255, 255, 255, .75);
+  --border-soft:  rgba(255, 255, 255, .5);
+  --hover:        rgba(255, 255, 255, .55);
+  --accent:       #635bff;
+  --accent-soft:  rgba(99, 91, 255, .14);
+  --accent-fg:    #ffffff;
+  --viewer-bg:    #10131c;
+  --toolbar-bg:   rgba(255, 255, 255, .55);
+
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 20px;
+  --r-full: 999px;
+
+  --sh-sm: 0 2px 8px rgba(31, 45, 80, .06);
+  --sh-md: 0 8px 28px rgba(31, 45, 80, .12);
+  --sh-lg: 0 18px 50px rgba(31, 45, 80, .18);
+
+  --ic-stroke: 1.6;
+  --title-weight: 600;
+  --gap: 14px;
+  --row-h: 32px;
+  --sep: 1px;
+}
+
+[data-style="glass"][data-theme="dark"] {
+  --bg:           #0e1119;
+  --surface:      rgba(30, 36, 52, .62);
+  --surface-2:    rgba(40, 48, 68, .5);
+  --text:         #e8ecf6;
+  --text-muted:   #919bb2;
+  --text-faint:   #616b81;
+  --border:       rgba(255, 255, 255, .10);
+  --border-soft:  rgba(255, 255, 255, .06);
+  --hover:        rgba(255, 255, 255, .09);
+  --accent:       #8b83ff;
+  --accent-soft:  rgba(139, 131, 255, .18);
+  --accent-fg:    #0e1119;
+  --viewer-bg:    #06080d;
+  --toolbar-bg:   rgba(30, 36, 52, .72);
+  --sh-md: 0 8px 28px rgba(0, 0, 0, .5);
+  --sh-lg: 0 18px 50px rgba(0, 0, 0, .6);
+}
+
+/* ============================================================
+   方案 D：密排效率风（Dense）
+   高信息密度、几乎无圆角、紧行距
+   ============================================================ */
+[data-style="dense"] {
+  --bg:           #ffffff;
+  --surface:      #f6f6f8;
+  --surface-2:    #ececef;
+  --text:         #101014;
+  --text-muted:   #5c5c66;
+  --text-faint:   #8e8e99;
+  --border:       #d8d8de;
+  --border-soft:  #e8e8ec;
+  --hover:        rgba(0, 0, 0, .055);
+  --accent:       #2563eb;
+  --accent-soft:  rgba(37, 99, 235, .10);
+  --accent-fg:    #ffffff;
+  --viewer-bg:    #0a0a0b;
+  --toolbar-bg:   rgba(246, 246, 248, .96);
+
+  --r-sm: 0px;
+  --r-md: 2px;
+  --r-lg: 3px;
+  --r-full: 4px;
+
+  --sh-sm: none;
+  --sh-md: 0 2px 8px rgba(0, 0, 0, .12);
+  --sh-lg: 0 6px 20px rgba(0, 0, 0, .16);
+
+  --ic-stroke: 1.9;
+  --title-weight: 600;
+  --gap: 6px;
+  --row-h: 24px;
+  --sep: 1px;
+}
+
+[data-style="dense"][data-theme="dark"] {
+  --bg:           #0d0d0f;
+  --surface:      #141417;
+  --surface-2:    #1c1c20;
+  --text:         #f0f0f2;
+  --text-muted:   #85858f;
+  --text-faint:   #5a5a63;
+  --border:       #26262b;
+  --border-soft:  #1e1e22;
+  --hover:        rgba(255, 255, 255, .07);
+  --accent:       #7aa2ff;
+  --accent-soft:  rgba(122, 162, 255, .14);
+  --accent-fg:    #0b1220;
+  --viewer-bg:    #050506;
+  --toolbar-bg:   rgba(20, 20, 23, .96);
+}
+
+/* ============================================================
+   基础
+   ============================================================ */
+body {
+  font-family: var(--font-ui);
+  background: #d9dbe0;
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+.icon {
+  width: 1em; height: 1em;
+  stroke: currentColor;
+  stroke-width: var(--ic-stroke);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+  flex: 0 0 auto;
+  display: block;
+}
+.icon.is-filled { fill: currentColor; stroke: none; }
+
+.em { display: none; font-size: 15px; line-height: 1; }
+[data-icons="emoji"] .icon { display: none; }
+[data-icons="emoji"] .em { display: inline-block; }
+
+/* ============================================================
+   顶部控制条
+   ============================================================ */
+.controls {
+  height: 76px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 20px;
+  background: #1c1c20;
+  color: #c9c9d2;
+  font-size: 12px;
+  border-bottom: 1px solid #000;
+}
+.controls .row { display: flex; align-items: center; gap: 8px; }
+.controls .label {
+  width: 68px;
+  color: #7c7c88;
+  font-size: 11px;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+.seg {
+  display: flex;
+  gap: 2px;
+  background: #26262c;
+  padding: 2px;
+  border-radius: 6px;
+}
+.seg button {
+  border: 0;
+  background: transparent;
+  color: #a4a4b0;
+  font: inherit;
+  font-size: 12px;
+  padding: 5px 12px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background .15s, color .15s;
+  white-space: nowrap;
+}
+.seg button:hover { background: #31313a; color: #e2e2e8; }
+.seg button.on { background: #f0f0f4; color: #17171b; font-weight: 600; }
+.controls .hint { color: #6a6a76; font-size: 11px; margin-left: 4px; }
+
+/* ============================================================
+   应用外壳
+   ============================================================ */
+.app {
+  height: calc(100vh - 76px);
+  display: flex;
+  background: var(--bg);
+  transition: background .25s;
+  position: relative;
+  overflow: hidden;
+}
+
+/* ---------- 侧边栏 ---------- */
+.sidebar {
+  width: 288px;
+  flex: 0 0 288px;
+  background: var(--surface);
+  border-right: var(--sep) solid var(--border);
+  display: flex;
+  flex-direction: column;
+  transition: background .25s;
+}
+[data-style="glass"] .sidebar {
+  backdrop-filter: blur(20px);
+  border-right: 1px solid var(--border);
+}
+
+.sidebar-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 14px 10px;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: var(--title-weight);
+  color: var(--text);
+  letter-spacing: -.01em;
+}
+.brand .icon { width: 17px; height: 17px; color: var(--accent); }
+.head-actions { display: flex; gap: 2px; margin-left: auto; }
+
+.ibtn {
+  width: 28px; height: 28px;
+  display: grid; place-items: center;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  border-radius: var(--r-sm);
+  cursor: pointer;
+  font-size: 15px;
+  transition: background .14s, color .14s;
+}
+.ibtn .icon { width: 16px; height: 16px; }
+.ibtn:hover { background: var(--hover); color: var(--text); }
+.ibtn.on { background: var(--accent-soft); color: var(--accent); }
+
+.pick-folder {
+  margin: 4px 12px 12px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: var(--accent);
+  color: var(--accent-fg);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: var(--sh-sm);
+  transition: filter .15s, transform .06s;
+}
+.pick-folder .icon { width: 15px; height: 15px; }
+.pick-folder:hover { filter: brightness(1.06); }
+.pick-folder:active { transform: translateY(1px); }
+
+.tree { flex: 1; overflow-y: auto; padding: 0 8px 12px; }
+.tree-root {
+  display: flex; align-items: center; gap: 6px;
+  height: var(--row-h);
+  padding: 0 8px;
+  margin-bottom: 2px;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  letter-spacing: .02em;
+}
+.tree-root .icon { width: 12px; height: 12px; }
+
+.tnode {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--row-h);
+  padding: 0 8px;
+  border-radius: var(--r-sm);
+  font-size: 13px;
+  color: var(--text);
+  cursor: pointer;
+  transition: background .12s;
+  position: relative;
+}
+.tnode .icon { width: 14px; height: 14px; color: var(--text-muted); }
+.tnode:hover { background: var(--hover); }
+.tnode.is-active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+.tnode.is-active .icon { color: var(--accent); }
+[data-style="quiet"] .tnode.is-active,
+[data-style="dense"] .tnode.is-active {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.tnode .chev { width: 10px; height: 10px; color: var(--text-faint); }
+.tnode .count {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+.tnode.is-active .count { color: var(--accent); opacity: .8; }
+.tree-indent { padding-left: 14px; }
+
+/* ---------- 阅读区 ---------- */
+.viewer {
+  flex: 1;
+  background: var(--viewer-bg);
+  overflow: hidden;
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  transition: background .25s;
+}
+[data-style="paper"] .viewer::after {
+  /* 纸感的细网点，只在阅读器外侧不明显地铺一层 */
+  content: "";
+  position: absolute; inset: 0;
+  background-image: radial-gradient(rgba(255,255,255,.045) 1px, transparent 1px);
+  background-size: 4px 4px;
+  pointer-events: none;
+}
+.page-wrap { width: 100%; max-width: 620px; }
+.page-art { display: block; width: 100%; height: auto; }
+
+/* ---------- 工具栏 ---------- */
+.toolbar {
+  position: absolute;
+  bottom: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+  padding: 7px 14px;
+  background: var(--toolbar-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--r-full);
+  box-shadow: var(--sh-md);
+  backdrop-filter: blur(18px);
+  z-index: 40;
+  max-width: calc(100% - 32px);
+}
+[data-style="paper"] .toolbar { backdrop-filter: none; }
+[data-style="dense"] .toolbar { gap: 4px; padding: 4px 8px; }
+
+.tb-btn {
+  width: 32px; height: 32px;
+  display: grid; place-items: center;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  border-radius: var(--r-sm);
+  cursor: pointer;
+  font-size: 15px;
+  transition: background .14s, color .14s;
+}
+.tb-btn .icon { width: 17px; height: 17px; }
+.tb-btn:hover { background: var(--hover); }
+.tb-btn.on { background: var(--accent-soft); color: var(--accent); }
+.tb-btn.on .icon { fill: currentColor; }
+.tb-btn.off { color: var(--text-faint); cursor: default; }
+.tb-btn.off:hover { background: transparent; }
+[data-style="dense"] .tb-btn { width: 26px; height: 26px; }
+
+.tb-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--border);
+  flex: 0 0 auto;
+}
+[data-style="dense"] .tb-sep { height: 14px; }
+
+.tb-pill {
+  min-width: 56px;
+  height: 30px;
+  padding: 0 10px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  border-radius: var(--r-sm);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background .14s;
+}
+.tb-pill:hover { background: var(--hover); }
+.tb-zoom {
+  min-width: 46px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+[data-style="dense"] .tb-pill { min-width: 48px; height: 26px; font-size: 12px; }
+
+/* ---------- 侧栏面板（浮层） ---------- */
+.panel {
+  position: absolute;
+  top: 0; right: 0; bottom: 0;
+  width: 312px;
+  background: var(--surface);
+  border-left: var(--sep) solid var(--border);
+  box-shadow: -12px 0 40px rgba(0, 0, 0, .16);
+  display: flex;
+  flex-direction: column;
+  z-index: 60;
+  transition: background .25s;
+}
+[data-style="glass"] .panel {
+  backdrop-filter: blur(26px);
+  box-shadow: -12px 0 44px rgba(20, 30, 60, .22);
+}
+[data-style="paper"] .panel { box-shadow: -3px 0 0 rgba(31, 27, 22, .16); }
+[data-style="dense"] .panel { width: 296px; }
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 15px 14px;
+  border-bottom: var(--sep) solid var(--border-soft);
+  flex: 0 0 auto;
+}
+.panel-head h3 {
+  font-size: 13px;
+  font-weight: var(--title-weight);
+  letter-spacing: .01em;
+  display: flex; align-items: center; gap: 7px;
+}
+.panel-head h3 .icon { width: 15px; height: 15px; color: var(--text-muted); }
+.panel-head .close { margin-left: auto; }
+
+.panel-body { flex: 1; overflow-y: auto; padding: 14px; }
+[data-style="dense"] .panel-body { padding: 10px; }
+
+.group { margin-bottom: 18px; }
+[data-style="dense"] .group { margin-bottom: 13px; }
+.group-label {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  margin-bottom: 7px;
+}
+.opts { display: flex; flex-wrap: wrap; gap: 6px; }
+[data-style="glass"] .opts { gap: 7px; }
+
+.opt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  border-radius: var(--r-md);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: background .14s, border-color .14s, color .14s, box-shadow .14s;
+}
+.opt .icon { width: 14px; height: 14px; color: var(--text-muted); }
+.opt:hover { background: var(--surface-2); }
+.opt.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+  font-weight: 600;
+  box-shadow: var(--sh-sm);
+}
+.opt.on .icon { color: currentColor; }
+[data-style="dense"] .opt { height: 25px; font-size: 12px; padding: 0 9px; }
+[data-style="glass"] .opt { background: var(--surface-2); border-color: transparent; }
+[data-style="glass"] .opt:hover { background: var(--hover); }
+
+.hint-text {
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--text-faint);
+  line-height: 1.5;
+}
+
+.slider-row { display: flex; align-items: center; gap: 10px; }
+input[type="range"] {
+  flex: 1;
+  height: 3px;
+  appearance: none;
+  background: var(--border);
+  border-radius: 2px;
+  outline: none;
+}
+input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: 13px; height: 13px;
+  border-radius: 50%;
+  background: var(--accent);
+  cursor: pointer;
+  border: 2px solid var(--bg);
+  box-shadow: 0 1px 3px rgba(0,0,0,.25);
+}
+.slider-val {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  min-width: 34px;
+  text-align: right;
+}
+
+/* ---------- 错误条 ---------- */
+.errbar {
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  background: #7f1d1d;
+  color: #fee2e2;
+  font-size: 12px;
+  padding: 8px 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  z-index: 80;
+  border-top: 1px solid #ef4444;
+}
+.errbar .icon { width: 14px; height: 14px; color: #fca5a5; }
+.errbar .grow { flex: 1; }
+.errbar button {
+  border: 1px solid rgba(255,255,255,.25);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 11px;
+  padding: 3px 9px;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+.errbar button:hover { background: rgba(255,255,255,.12); }
+
+/* 滚动条 */
+::-webkit-scrollbar { width: 9px; height: 9px; }
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 99px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover { background: var(--text-faint); background-clip: content-box; }
+::-webkit-scrollbar-track { background: transparent; }
+</style>
+</head>
+<body>
+
+<!-- ==================== 图标精灵 ==================== -->
+<svg class="sprite" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-chevron-up" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></symbol>
+  <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-maximize" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+  <symbol id="i-folder-open" viewBox="0 0 24 24"><path d="M6 14h12l-2 6H4z"/><path d="M4 20V6a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2A2 2 0 0 0 13.1 7H18a2 2 0 0 1 2 2v5"/></symbol>
+  <symbol id="i-package" viewBox="0 0 24 24"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="m7.5 4.27 9 5.15"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+  <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-library" viewBox="0 0 24 24"><path d="m16 6 4 14M12 6v14M8 8v12M4 4v16"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/></symbol>
+  <symbol id="i-columns" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 3v18"/></symbol>
+  <symbol id="i-rows" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 12h18"/></symbol>
+  <symbol id="i-scan" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></symbol>
+  <symbol id="i-scroll" viewBox="0 0 24 24"><path d="M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4"/></symbol>
+</svg>
+
+<!-- ==================== 控制条 ==================== -->
+<div class="controls">
+  <div class="row">
+    <span class="label">风格</span>
+    <div class="seg" id="styles">
+      <button data-style="quiet" class="on">A · 安静工具</button>
+      <button data-style="paper">B · 漫画纸感</button>
+      <button data-style="glass">C · 玻璃拟态</button>
+      <button data-style="dense">D · 密排效率</button>
+    </div>
+    <span class="hint" id="styleHint">灰阶为主，蓝色只标「当前」</span>
+  </div>
+  <div class="row">
+    <span class="label">显示</span>
+    <div class="seg" id="themes">
+      <button data-theme="light" class="on">浅色</button>
+      <button data-theme="dark">深色</button>
+    </div>
+    <div class="seg" id="icons" style="margin-left:10px">
+      <button data-icons="line" class="on">线性图标</button>
+      <button data-icons="emoji">Emoji（现状）</button>
+    </div>
+    <div class="seg" id="panels" style="margin-left:10px">
+      <button data-panel="none" class="on">只看阅读</button>
+      <button data-panel="settings">打开设置</button>
+      <button data-panel="error">错误提示</button>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== 应用界面 ==================== -->
+<div class="app">
+  <!-- 侧边栏 -->
+  <aside class="sidebar">
+    <div class="sidebar-head">
+      <div class="brand">
+        <svg class="icon"><use href="#i-book"/></svg>
+        <span>Comic Reader</span>
+      </div>
+      <div class="head-actions">
+        <button class="ibtn" title="主题">
+          <svg class="icon"><use href="#i-sun"/></svg>
+          <span class="em">☀️</span>
+        </button>
+        <button class="ibtn on" title="书签">
+          <svg class="icon"><use href="#i-library"/></svg>
+          <span class="em">📚</span>
+        </button>
+        <button class="ibtn" title="设置">
+          <svg class="icon"><use href="#i-settings"/></svg>
+          <span class="em">⚙️</span>
+        </button>
+      </div>
+    </div>
+
+    <button class="pick-folder">
+      <svg class="icon"><use href="#i-folder-open"/></svg>
+      <span class="em">📁</span>
+      选择文件夹
+    </button>
+
+    <div class="tree">
+      <div class="tree-root">
+        <svg class="icon"><use href="#i-chevron-down"/></svg>
+        所有文件夹
+      </div>
+
+      <div class="tree-indent">
+        <div class="tnode">
+          <svg class="icon chev"><use href="#i-chevron-down"/></svg>
+          <svg class="icon"><use href="#i-folder"/></svg>
+          <span class="em">📁</span>
+          日漫收藏
+        </div>
+        <div class="tree-indent">
+          <div class="tnode">
+            <svg class="icon"><use href="#i-book"/></svg>
+            <span class="em">📖</span>
+            第一部
+            <span class="count">24 张</span>
+          </div>
+          <div class="tnode is-active">
+            <svg class="icon"><use href="#i-book"/></svg>
+            <span class="em">📖</span>
+            第二部
+            <span class="count">18 张</span>
+          </div>
+        </div>
+
+        <div class="tnode">
+          <svg class="icon chev"><use href="#i-chevron-right"/></svg>
+          <svg class="icon"><use href="#i-folder"/></svg>
+          <span class="em">📁</span>
+          国漫收藏
+        </div>
+
+        <div class="tnode">
+          <svg class="icon"><use href="#i-package"/></svg>
+          <span class="em">📦</span>
+          vol.03.cbz
+          <span class="count">42 张</span>
+        </div>
+
+        <div class="tnode">
+          <svg class="icon"><use href="#i-package"/></svg>
+          <span class="em">📦</span>
+          vol.04.cbz
+          <span class="count">38 张</span>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- 阅读区 -->
+  <main class="viewer">
+    <div class="page-wrap">
+      <svg class="page-art" viewBox="0 0 800 1180" xmlns="http://www.w3.org/2000/svg">
+        <rect width="800" height="1180" fill="#fdfcfa"/>
+
+        <!-- 第一格：远景 -->
+        <g>
+          <rect x="36" y="36" width="728" height="430" fill="#eef1f7" stroke="#1c2230" stroke-width="5"/>
+          <defs>
+            <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#c9d6ee"/>
+              <stop offset="100%" stop-color="#eaf0fa"/>
+            </linearGradient>
+          </defs>
+          <rect x="39" y="39" width="722" height="424" fill="url(#sky)"/>
+          <circle cx="620" cy="130" r="42" fill="#f6d9a8"/>
+          <path d="M39 340 L180 220 L300 330 L420 250 L560 350 L761 260 L761 460 L39 460 Z" fill="#9fb2cf" opacity=".85"/>
+          <path d="M39 400 L160 310 L300 400 L450 320 L600 410 L761 340 L761 460 L39 460 Z" fill="#7b90b3"/>
+          <g stroke="#3d4a63" stroke-width="3" fill="none" opacity=".5">
+            <path d="M120 120 q14 -12 28 0 q14 -12 28 0"/>
+            <path d="M480 90 q12 -10 24 0 q12 -10 24 0"/>
+          </g>
+        </g>
+
+        <!-- 第二格：人物 -->
+        <g>
+          <rect x="36" y="486" width="356" height="380" fill="#f7f4ef" stroke="#1c2230" stroke-width="5"/>
+          <circle cx="214" cy="610" r="62" fill="#e8b98f"/>
+          <path d="M152 600 q62 -78 124 0 q-10 -74 -62 -74 q-52 0 -62 74 Z" fill="#2b2b33"/>
+          <circle cx="192" cy="606" r="5" fill="#2b2b33"/>
+          <circle cx="236" cy="606" r="5" fill="#2b2b33"/>
+          <path d="M198 634 q16 12 32 0" stroke="#2b2b33" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+          <path d="M140 800 q74 -110 148 0 Z" fill="#3b5068"/>
+        </g>
+
+        <!-- 第三格：对话 -->
+        <g>
+          <rect x="408" y="486" width="356" height="380" fill="#eef4f0" stroke="#1c2230" stroke-width="5"/>
+          <path d="M470 570 h230 a26 26 0 0 1 26 26 v86 a26 26 0 0 1 -26 26 h-150 l-40 44 v-44 h-40 a26 26 0 0 1 -26 -26 v-86 a26 26 0 0 1 26 -26 z"
+                fill="#ffffff" stroke="#1c2230" stroke-width="4.5"/>
+          <g fill="#8b96a8">
+            <rect x="494" y="604" width="150" height="11" rx="5.5"/>
+            <rect x="494" y="630" width="196" height="11" rx="5.5"/>
+            <rect x="494" y="656" width="112" height="11" rx="5.5"/>
+          </g>
+          <path d="M470 800 q90 -50 180 0 q-90 34 -180 0 Z" fill="#c3d3c9"/>
+        </g>
+
+        <!-- 第四格：横幅 -->
+        <g>
+          <rect x="36" y="882" width="728" height="262" fill="#f2eef7" stroke="#1c2230" stroke-width="5"/>
+          <rect x="70" y="916" width="660" height="194" fill="none" stroke="#7c6aa8" stroke-width="2.5" stroke-dasharray="10 8"/>
+          <g fill="#a99bc4">
+            <rect x="140" y="986" width="300" height="13" rx="6.5"/>
+            <rect x="140" y="1014" width="380" height="13" rx="6.5"/>
+            <rect x="140" y="1042" width="220" height="13" rx="6.5"/>
+          </g>
+          <circle cx="630" cy="1010" r="52" fill="none" stroke="#8f7fb8" stroke-width="4"/>
+          <path d="M612 1010 l14 15 l26 -30" stroke="#8f7fb8" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+      </svg>
+    </div>
+
+    <!-- 工具栏 -->
+    <div class="toolbar">
+      <button class="tb-btn off" title="上一页">
+        <svg class="icon"><use href="#i-chevron-up"/></svg><span class="em">⬆️</span>
+      </button>
+      <button class="tb-pill">2 / 18</button>
+      <button class="tb-btn" title="下一页">
+        <svg class="icon"><use href="#i-chevron-down"/></svg><span class="em">⬇️</span>
+      </button>
+      <span class="tb-sep"></span>
+      <button class="tb-btn on" title="已加书签">
+        <svg class="icon"><use href="#i-bookmark"/></svg><span class="em">📑</span>
+      </button>
+      <button class="tb-btn" title="全屏">
+        <svg class="icon"><use href="#i-maximize"/></svg><span class="em">🗖</span>
+      </button>
+      <span class="tb-sep"></span>
+      <button class="tb-btn" title="缩小">
+        <svg class="icon"><use href="#i-minus"/></svg><span class="em">➖</span>
+      </button>
+      <span class="tb-zoom">100%</span>
+      <button class="tb-btn" title="放大">
+        <svg class="icon"><use href="#i-plus"/></svg><span class="em">➕</span>
+      </button>
+      <span class="tb-sep"></span>
+      <button class="tb-btn" title="关闭">
+        <svg class="icon"><use href="#i-x"/></svg><span class="em">✖️</span>
+      </button>
+    </div>
+  </main>
+
+  <!-- 设置面板（浮层） -->
+  <aside class="panel" id="panelSettings" hidden>
+    <div class="panel-head">
+      <h3>
+        <svg class="icon"><use href="#i-settings"/></svg>
+        <span class="em">⚙️</span>
+        设置
+      </h3>
+      <button class="ibtn close" title="关闭">
+        <svg class="icon"><use href="#i-x"/></svg><span class="em">✕</span>
+      </button>
+    </div>
+    <div class="panel-body">
+      <div class="group">
+        <span class="group-label">主题</span>
+        <div class="opts">
+          <button class="opt on">
+            <svg class="icon"><use href="#i-sun"/></svg><span class="em">☀️</span>浅色
+          </button>
+          <button class="opt">
+            <svg class="icon"><use href="#i-moon"/></svg><span class="em">🌙</span>深色
+          </button>
+          <button class="opt">
+            <svg class="icon"><use href="#i-monitor"/></svg><span class="em">💻</span>系统
+          </button>
+        </div>
+      </div>
+
+      <div class="group">
+        <span class="group-label">漫画类型</span>
+        <div class="opts">
+          <button class="opt">原始</button>
+          <button class="opt on">日漫</button>
+          <button class="opt">国漫</button>
+        </div>
+        <p class="hint-text">日漫：从右到左排列，适合单行本</p>
+      </div>
+
+      <div class="group">
+        <span class="group-label">翻页方式</span>
+        <div class="opts">
+          <button class="opt on">
+            <svg class="icon"><use href="#i-scroll"/></svg><span class="em">📜</span>瀑布流
+          </button>
+          <button class="opt">
+            <svg class="icon"><use href="#i-rows"/></svg><span class="em">📄</span>翻页
+          </button>
+        </div>
+      </div>
+
+      <div class="group">
+        <span class="group-label">每页张数</span>
+        <div class="opts">
+          <button class="opt">2</button>
+          <button class="opt on">4</button>
+          <button class="opt">6</button>
+          <button class="opt">8</button>
+        </div>
+      </div>
+
+      <div class="group">
+        <span class="group-label">图片比例</span>
+        <div class="opts">
+          <button class="opt on">自动</button>
+          <button class="opt">3:4</button>
+          <button class="opt">9:16</button>
+          <button class="opt">1:1</button>
+          <button class="opt">4:3</button>
+          <button class="opt">16:9</button>
+        </div>
+      </div>
+
+      <div class="group">
+        <span class="group-label">缩放模式</span>
+        <div class="opts">
+          <button class="opt on">适应宽度</button>
+          <button class="opt">适应高度</button>
+          <button class="opt">原始</button>
+        </div>
+      </div>
+
+      <div class="group">
+        <span class="group-label">预加载页数</span>
+        <div class="slider-row">
+          <input type="range" min="0" max="10" value="3">
+          <span class="slider-val">3 页</span>
+        </div>
+        <p class="hint-text">前后各预加载 3 页，翻页时更顺滑</p>
+      </div>
+    </div>
+  </aside>
+
+  <!-- 错误条 -->
+  <div class="errbar" id="errbar" hidden>
+    <svg class="icon"><use href="#i-alert"/></svg>
+    <span class="em">⚠️</span>
+    <span>出现问题（2）</span>
+    <span class="grow"></span>
+    <button>复制</button>
+    <button>清空</button>
+  </div>
+</div>
+
+<script>
+const HINTS = {
+  quiet: '灰阶为主，蓝色只标「当前」',
+  paper: '暖白纸张 + 墨色描边 + 橙红点缀',
+  glass: '半透明模糊 + 大圆角 + 冷调渐变',
+  dense: '高信息密度 + 紧行距 + 直角',
+};
+
+const html = document.documentElement;
+
+/*
+ * 注意：CSS 选择器用的是 [data-style] / [data-theme] / [data-icons]，
+ * 必须通过 dataset 写入，不能 setAttribute('style', ...) ——
+ * 后者会把元素的 style 属性覆盖成字符串，导致样式全崩。
+ */
+function bindSeg(id, key, after) {
+  const wrap = document.getElementById(id);
+  wrap.addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    [...wrap.children].forEach((b) => b.classList.toggle('on', b === btn));
+    html.dataset[key] = btn.dataset[key];
+    after?.(btn.dataset[key]);
+  });
+}
+
+bindSeg('styles', 'style', (v) => {
+  document.getElementById('styleHint').textContent = HINTS[v];
+});
+bindSeg('themes', 'theme');
+bindSeg('icons', 'icons');
+bindSeg('panels', 'panel', (v) => {
+  document.getElementById('panelSettings').hidden = v !== 'settings';
+  document.getElementById('errbar').hidden = v !== 'error';
+});
+
+// 面板内的选项按钮可点选（仅示意）
+document.querySelectorAll('.opts').forEach((g) => {
+  g.addEventListener('click', (e) => {
+    const btn = e.target.closest('.opt');
+    if (!btn) return;
+    [...g.children].forEach((b) => b.classList.toggle('on', b === btn));
+  });
+});
+
+// 滑杆数值跟随
+const slider = document.querySelector('input[type="range"]');
+const val = document.querySelector('.slider-val');
+slider.addEventListener('input', () => { val.textContent = slider.value + ' 页'; });
+
+// 书签按钮切换
+document.querySelector('.tb-btn.on[title="已加书签"]')?.addEventListener('click', (e) => {
+  e.currentTarget.classList.toggle('on');
+});
+</script>
+</body>
+</html>
