@@ -597,12 +597,17 @@ defineExpose({
 }
 
 /* 翻页模式容器：占满视口，单页居中 */
+/*
+ * 翻页容器：内容按 zoomMode 决定尺寸，可能小于或大于视口。
+ * 用 min-height 而非固定 height，让大图可以撑开并滚动；
+ * align-items: safe center 保证内容超出时不会被裁掉顶部。
+ */
 .paged-container {
     width: 100%;
-    height: 100%;
+    min-height: 100%;
     margin: 0 auto;
     display: flex;
-    align-items: center;
+    align-items: safe center;
     justify-content: center;
     padding-bottom: 60px;
     box-sizing: border-box;

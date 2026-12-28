@@ -53,7 +53,6 @@
                     :is-bookmarked="bookmarked[imageIndex] === true"
                     :aspect-ratio-style="aspectRatioStyle"
                     :zoom-mode="zoomMode"
-                    :fill="isPaged"
                     @load="$emit('image-load', imageIndex)"
                     @error="$emit('image-error', imageIndex)"
                 />
@@ -237,7 +236,13 @@ const pageStyle = computed<Record<string, any>>(() => {
     height: 100%;
 }
 
+/*
+ * 单图翻页：不使用 fill，尺寸由 ComicImage 按 zoomMode 决定。
+ * 因此这里不能强制 height:100%，否则 fit-width 会被拉满、original 会被压缩。
+ * 内容整体在容器内垂直居中，超大图由 .paged-container 的 overflow 处理。
+ */
 .comic-page.is-paged .page-cell.is-single {
-    height: 100%;
+    height: auto;
+    flex: 0 0 auto;
 }
 </style>
