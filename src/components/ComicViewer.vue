@@ -13,26 +13,57 @@
             <span>加载中...</span>
         </div>
 
-        <!-- 瀑布流：按网格块纵向连续排列 -->
-        <div v-if="isScrollMode" class="images-container" :style="{ width: containerWidth }">
-            <ComicPage
-                v-for="(groupImages, groupIndex) in layout.groups.value"
-                :key="groupIndex"
-                :ref="(el: any) => registerGroupRef(groupIndex, el)"
-                :images="images"
-                :page-images="groupImages"
-                :page-index="groupIndex"
-                :loaded-images="imageLoader.loadedImages.value"
-                :bookmarked="bookmarkedMap"
-                :aspect-ratio-style="aspectRatioStyle"
-                :zoom-mode="zoomMode"
-                :is-grid="layout.effectivePerPage.value > 1"
-                :is-right-to-left="layout.isRightToLeft.value"
-                :is-paged="false"
-                :grid-ratio="gridRatio"
-                @image-load="handleImageLoad"
-                @image-error="handleImageError"
-            />
+        <!-- 瀑布流 -->
+        <div
+            v-if="isScrollMode"
+            class="images-container"
+            :class="{ 'is-virtual': useVirtual }"
+            :style="{ width: containerWidth, height: useVirtual ? `${virtual.totalHeight.value + 60}px` : undefined }"
+        >
+            <!-- 虚拟滚动：只渲染可视区附近的组，用绝对定位放到预计算位置 -->
+            <template v-if="useVirtual">
+                <ComicPage
+                    v-for="groupIndex in virtual.renderedIndices.value"
+                    :key="groupIndex"
+                    :ref="(el: any) => registerGroupRef(groupIndex, el)"
+                    :style="virtual.groupStyle(groupIndex)"
+                    :images="images"
+                    :page-images="layout.groups.value[groupIndex]"
+                    :page-index="groupIndex"
+                    :loaded-images="imageLoader.loadedImages.value"
+                    :bookmarked="bookmarkedMap"
+                    :aspect-ratio-style="aspectRatioStyle"
+                    :zoom-mode="zoomMode"
+                    :is-grid="layout.effectivePerPage.value > 1"
+                    :is-right-to-left="layout.isRightToLeft.value"
+                    :is-paged="false"
+                    :grid-ratio="gridRatio"
+                    @image-load="handleImageLoad"
+                    @image-error="handleImageError"
+                />
+            </template>
+
+            <!-- 普通渲染：组数较少时没必要虚拟化 -->
+            <template v-else>
+                <ComicPage
+                    v-for="(groupImages, groupIndex) in layout.groups.value"
+                    :key="groupIndex"
+                    :ref="(el: any) => registerGroupRef(groupIndex, el)"
+                    :images="images"
+                    :page-images="groupImages"
+                    :page-index="groupIndex"
+                    :loaded-images="imageLoader.loadedImages.value"
+                    :bookmarked="bookmarkedMap"
+                    :aspect-ratio-style="aspectRatioStyle"
+                    :zoom-mode="zoomMode"
+                    :is-grid="layout.effectivePerPage.value > 1"
+                    :is-right-to-left="layout.isRightToLeft.value"
+                    :is-paged="false"
+                    :grid-ratio="gridRatio"
+                    @image-load="handleImageLoad"
+                    @error="handleImageError"
+                />
+            </template>
         </div>
 
         <!-- 翻页模式：只渲染当前页 -->
@@ -83,12 +114,13 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue';
 import type { ImageInfo, ZoomMode, AspectRatio, ReadingMode, PageTurnMode, GridRatio } from '../types';
-import { useBookmarkStore } from '../stores';
+import { useBookmarkStore, useProgressStore } from '../stores';
 import { useImageLoader } from '../composables/useImageLoader';
 import { useScrollManager } from '../composables/useScrollManager';
 import ComicPage from './ComicPage.vue';
 import ComicToolbar from './ComicToolbar.vue';
 import { usePageLayout } from '../composables/usePageLayout';
+import { useVirtualScroll } from '../composables/useVirtualScroll';
 
 const isDev = import.meta.env.DEV;
 
@@ -120,6 +152,7 @@ const emit = defineEmits<{
 }>();
 
 const bookmarkStore = useBookmarkStore();
+const progressStore = useProgressStore();
 const imageLoader = useImageLoader();
 const scrollManager = useScrollManager(() => props.comicPath);
 
@@ -134,6 +167,33 @@ const layout = usePageLayout({
 // 状态
 const isLoading = ref(false);
 const { viewerRef } = scrollManager;
+
+// 容器可用宽度（px），虚拟滚动需要用它把宽高比换算成像素高度
+const containerPx = ref(0);
+let containerRo: ResizeObserver | null = null;
+
+function measureContainer() {
+    const el = viewerRef.value;
+    if (!el) return;
+    // 容器宽度随 zoomMode 变化：custom 用百分比，其余撑满可用宽度
+    const avail = el.clientWidth;
+    containerPx.value = props.zoomMode === 'custom'
+        ? Math.round(avail * (props.customZoom / 100))
+        : avail;
+}
+
+// 瀑布流虚拟滚动：只渲染可视区附近的组
+const virtual = useVirtualScroll({
+    viewerRef,
+    images: () => props.images,
+    groups: () => layout.groups.value,
+    effectivePerPage: () => layout.effectivePerPage.value,
+    gridRatio: () => props.gridRatio,
+    containerWidth: () => containerPx.value,
+    zoomMode: () => props.zoomMode,
+    overscanScreens: 1,
+});
+const useVirtual = computed(() => isScrollMode.value && layout.pageCount.value > 12);
 
 // 翻页模式下的当前页
 const currentPage = ref(0);
@@ -346,6 +406,18 @@ function scrollToGroup(groupIndex: number) {
     const target = Math.max(0, Math.min(max, groupIndex));
     const firstImage = layout.groups.value[target]?.[0];
     if (firstImage === undefined) return;
+
+    if (useVirtual.value) {
+        // 虚拟滚动：目标组可能未渲染，直接用预计算偏移跳转
+        virtual.scrollToGroup(target);
+        // 跳转后需要让 scrollManager 重新判定当前页
+        requestAnimationFrame(() => {
+            scrollManager.updateCurrentImageIndex();
+            triggerLazyLoad();
+        });
+        return;
+    }
+
     scrollManager.scrollToImage(firstImage);
     setTimeout(() => triggerLazyLoad(), 120);
 }
@@ -369,7 +441,12 @@ async function handleJumpToPage(pageIndex: number) {
         goToPage(pageIndex);
         return;
     }
-    // 瀑布流：滚动到该页（网格块）的首图
+    // 瀑布流：滚动到该页（网格块）
+    if (useVirtual.value) {
+        virtual.scrollToGroup(pageIndex);
+        requestAnimationFrame(() => triggerLazyLoad());
+        return;
+    }
     const firstImage = layout.pages.value[pageIndex]?.[0];
     if (firstImage === undefined) return;
     if (isDev) console.log('[懒加载触发] 跳转到页', pageIndex);
@@ -393,6 +470,8 @@ function handleScroll() {
     if (scrollRafId !== null) return;
     scrollRafId = requestAnimationFrame(() => {
         scrollRafId = null;
+        // 驱动虚拟滚动更新可视区
+        virtual.onScroll();
         const newIndex = scrollManager.handleScroll(props.zoomMode, props.customZoom);
         if (newIndex !== null) {
             emit('image-change', newIndex);
@@ -426,6 +505,17 @@ function handleImageError(index: number) {
 }
 
 async function restoreProgress() {
+    // 虚拟滚动下，目标组可能不在渲染范围内，
+    // 先把滚动位置直接设到它，使其实例化后再走常规恢复流程
+    if (useVirtual.value) {
+        const progress = await progressStore.getProgress(props.comicPath);
+        if (progress) {
+            const targetGroup = groupOfImage(progress.lastImageIndex);
+            virtual.scrollToGroup(targetGroup);
+            await nextTick();
+        }
+    }
+
     const result = await scrollManager.restoreProgress(
         async (index) => {
             // 触发预加载（后台异步执行），并等待目标图片加载完成
@@ -520,6 +610,15 @@ onMounted(async () => {
     // 容器此时已挂载，重建 observer 以绑定正确的滚动 root（仅瀑布流需要）
     if (isScrollMode.value) {
         scrollManager.refreshObserver();
+        measureContainer();
+        virtual.measureViewport();
+        if (typeof ResizeObserver !== 'undefined' && viewerRef.value) {
+            containerRo = new ResizeObserver(() => {
+                measureContainer();
+                virtual.measureViewport();
+            });
+            containerRo.observe(viewerRef.value);
+        }
     }
 
     window.addEventListener('keydown', handleKeyDown);
@@ -545,6 +644,8 @@ onUnmounted(() => {
         cancelAnimationFrame(scrollRafId);
         scrollRafId = null;
     }
+    containerRo?.disconnect();
+    containerRo = null;
     if (idleCheckId !== null) {
         clearTimeout(idleCheckId);
         idleCheckId = null;
@@ -618,6 +719,18 @@ defineExpose({
     margin: 0 auto;
     padding-bottom: 60px;
 }
+
+/*
+ * 虚拟滚动容器：高度由预计算的 totalHeight 给出，
+ * 子元素用绝对定位放在各自的偏移位置，因此必须 relative + 去掉 padding
+ * （padding 会让实际内容高度与预计算值不一致，导致滚动条跳动）。
+ */
+.images-container.is-virtual {
+    position: relative;
+    display: block;
+    padding-bottom: 0;
+}
+
 
 /* 翻页模式容器：占满视口，单页居中 */
 /*
