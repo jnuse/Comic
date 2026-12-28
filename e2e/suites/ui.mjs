@@ -147,6 +147,78 @@ export async function run(ctx) {
         await app.browser.close();
     });
 
+    await test('两个面板结构一致（共用 SidePanel 外壳）', async () => {
+        const app = await boot({ theme: 'light' });
+
+        // 设置面板
+        await app.page.locator('.icon-btn[title="设置"]').click();
+        await app.page.waitForTimeout(500);
+        const settingsShell = await app.page.evaluate(() => {
+            const el = document.querySelector('.settings-panel');
+            if (!el) return null;
+            const cs = getComputedStyle(el);
+            return {
+                hasSidePanel: el.classList.contains('side-panel'),
+                hasHeader: !!el.querySelector(':scope > .panel-header'),
+                hasBody: !!el.querySelector(':scope > .panel-body'),
+                hasClose: !!el.querySelector(':scope > .panel-header .close-btn'),
+                position: cs.position,
+                right: cs.right,
+                width: cs.width,
+            };
+        });
+        assert(settingsShell, '应有设置面板');
+        assert(settingsShell.hasSidePanel, '设置面板应使用 SidePanel 外壳');
+        assert(settingsShell.hasHeader, '应有统一标题栏');
+        assert(settingsShell.hasBody, '应有统一内容区');
+        assert(settingsShell.hasClose, '应有统一关闭按钮');
+        await app.page.locator('.settings-panel .close-btn').click();
+        await app.page.waitForTimeout(400);
+
+        // 书签面板：外壳应与设置面板完全一致
+        await app.page.locator('.icon-btn[title="书签"]').click();
+        await app.page.waitForTimeout(500);
+        const bookmarksShell = await app.page.evaluate(() => {
+            const el = document.querySelector('.bookmarks-panel');
+            if (!el) return null;
+            const cs = getComputedStyle(el);
+            return {
+                hasSidePanel: el.classList.contains('side-panel'),
+                hasHeader: !!el.querySelector(':scope > .panel-header'),
+                hasBody: !!el.querySelector(':scope > .panel-body'),
+                hasClose: !!el.querySelector(':scope > .panel-header .close-btn'),
+                position: cs.position,
+                right: cs.right,
+                width: cs.width,
+            };
+        });
+        assert(bookmarksShell, '应有书签面板');
+        assert(bookmarksShell.hasSidePanel, '书签面板应使用 SidePanel 外壳');
+
+        assertEqual(bookmarksShell.width, settingsShell.width, '两个面板宽度应一致');
+        assertEqual(bookmarksShell.position, settingsShell.position, '两个面板定位方式应一致');
+        assertEqual(bookmarksShell.right, settingsShell.right, '两个面板应贴右边');
+        await app.browser.close();
+    });
+
+    await test('面板标题栏与关闭按钮在深色下清晰可见', async () => {
+        const app = await boot({ theme: 'dark' });
+        await app.page.locator('.icon-btn[title="设置"]').click();
+        await app.page.waitForTimeout(600);
+        const low = lowContrast(await audit(app.page), 4.5);
+        assertEqual(
+            low.length,
+            0,
+            `低对比度元素：${low.map((l) => `${l.sel}「${l.text || l.title}」${l.ratio}`).join('、')}`,
+        );
+
+        // 关闭按钮应可点击并真正关闭
+        await app.page.locator('.settings-panel .close-btn').click();
+        await app.page.waitForTimeout(400);
+        assertEqual(await app.page.locator('.settings-panel').count(), 0, '关闭按钮应生效');
+        await app.browser.close();
+    });
+
     await test('面板为浮层叠加，不挤压阅读区（回归布局修复）', async () => {
         const app = await boot({ theme: 'light' });
         const before = await app.page.evaluate(
