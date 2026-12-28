@@ -4,6 +4,7 @@
         :class="{ 'is-grid': isGrid, 'rtl': isRightToLeft, 'is-paged': isPaged }"
         :style="pageStyle"
         :data-page-index="pageIndex"
+        :data-index="anchorIndex"
     >
         <!-- 网格模式：按行组织，行内两格按图片比例分配宽度，向中线聚拢 -->
         <template v-if="isGrid">
@@ -90,6 +91,9 @@ defineEmits<{
     (e: 'image-error', index: number): void;
 }>();
 
+// 该页/该组用于滚动定位的锚点图片索引（IntersectionObserver 依赖 data-index）
+const anchorIndex = computed(() => props.pageImages[0] ?? 0);
+
 // 取图片真实宽高比（无尺寸信息时用兜底）
 function ratioOf(imageIndex: number): number {
     const img = props.images[imageIndex];
@@ -162,15 +166,12 @@ const rows = computed(() => {
     return result;
 });
 
-// 翻页模式下网格铺满视口，行高均分
+// 翻页模式：容器占满视口，内容整体垂直居中。
+// 行高仍由每行的 aspect-ratio 决定（行间 gap 为 0，上下紧贴），
+// 因此不使用 gridTemplateRows 拉伸，避免破坏内容比例。
 const pageStyle = computed<Record<string, any>>(() => {
     if (!props.isPaged) return {};
-    const style: Record<string, any> = { height: '100%' };
-    if (props.isGrid) {
-        const rowCount = Math.max(1, Math.ceil(props.pageImages.length / 2));
-        style.gridTemplateRows = `repeat(${rowCount}, 1fr)`;
-    }
-    return style;
+    return { height: '100%' };
 });
 </script>
 
@@ -179,7 +180,8 @@ const pageStyle = computed<Record<string, any>>(() => {
     width: 100%;
     display: flex;
     flex-direction: column;
-    align-items: center;
+    align-items: stretch;   /* 不居中收缩，避免单图出现左右留白 */
+    gap: 0;                 /* 单图之间也不留纵向间隙 */
 }
 
 /*
@@ -190,7 +192,7 @@ const pageStyle = computed<Record<string, any>>(() => {
 .comic-page.is-grid {
     display: grid;
     grid-template-columns: 1fr;
-    gap: 2px;
+    gap: 0;                 /* 行与行之间不留任何间隙 */
     align-items: start;
     width: 100%;
 }

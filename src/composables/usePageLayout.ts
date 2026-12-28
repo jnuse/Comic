@@ -59,14 +59,16 @@ export function usePageLayout(params: {
         return result;
     });
 
-    // 是否处于翻页模式：翻页按组切换，瀑布流把组纵向连续排列
+    // 是否处于翻页模式：翻页按页切换，瀑布流把页纵向连续排列
     const isPagedMode = computed(() => params.pageTurnMode() === 'paged');
 
-    // 分页结果：翻页模式下每组是一页；瀑布流下每张图是一页（用于滚动定位）
-    const pages = computed<number[][]>(() => {
-        if (isPagedMode.value) return groups.value;
-        return params.images().map((_, i) => [i]);
-    });
+    /*
+     * "页"的定义在两种翻页方式下保持一致：
+     * 都是一个网格块（日漫/国漫为 N 张，其它模式为 1 张）。
+     * 区别只在于瀑布流把这些页纵向连续排列、翻页模式一次只显示一页。
+     * 这样页码、进度、跳转、书签在各模式间语义统一。
+     */
+    const pages = computed<number[][]>(() => groups.value);
 
     const pageCount = computed(() => pages.value.length);
 

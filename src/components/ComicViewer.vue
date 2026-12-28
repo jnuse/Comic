@@ -277,14 +277,16 @@ const aspectRatioStyle = computed(() => {
 // 当前"单元"在两种模式下都统一成图片索引：
 // - 瀑布流：就是滚动到的那张图
 // - 翻页：当前页的首图
-const currentIndex = computed(() =>
-    isScrollMode.value
-        ? scrollManager.currentImageIndex.value
-        : (layout.pages.value[currentPage.value]?.[0] ?? 0),
-);
+// 当前页索引（0-based）
+const currentIndex = computed(() => {
+    if (!isScrollMode.value) return currentPage.value;
+    // 瀑布流：把滚动到的图片索引换算成所在页（网格块）
+    const raw = scrollManager.currentImageIndex.value;
+    return layout.imageToPage.value[raw] ?? 0;
+});
 
-// 总单元数：一律用图片总数，这样在两种模式下都可跨模式跳转
-const totalUnits = computed(() => props.images.length);
+// 总页数：pages 在两种翻页方式下定义一致（都是网格块），可直接用作页码上限
+const totalUnits = computed(() => layout.pageCount.value);
 
 const progressPercent = computed(() => {
     if (totalUnits.value === 0) return 0;
@@ -363,14 +365,16 @@ function goToPage(page: number) {
 }
 
 // 跳转到指定页（工具栏传入的是图片索引，需换算）
-async function handleJumpToPage(index: number) {
+async function handleJumpToPage(pageIndex: number) {
     if (!isScrollMode.value) {
-        goToPage(pageOfImage(index));
+        goToPage(pageIndex);
         return;
     }
-    if (isDev) console.log('[懒加载触发] 跳转到页面', index);
-    await scrollManager.scrollToImage(index);
-    // 跳转后立即触发懒加载
+    // 瀑布流：滚动到该页（网格块）的首图
+    const firstImage = layout.pages.value[pageIndex]?.[0];
+    if (firstImage === undefined) return;
+    if (isDev) console.log('[懒加载触发] 跳转到页', pageIndex);
+    await scrollManager.scrollToImage(firstImage);
     setTimeout(() => {
         triggerLazyLoad();
     }, 100);
@@ -458,7 +462,7 @@ function handleKeyDown(event: KeyboardEvent) {
             break;
         case 'End':
             event.preventDefault();
-            handleJumpToPage(Math.max(0, props.images.length - 1));
+            handleJumpToPage(Math.max(0, layout.pageCount.value - 1));
             break;
     }
 }
