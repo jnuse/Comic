@@ -9,7 +9,7 @@ import type {
   AspectRatio,
 } from "../types";
 import { defaultSettings } from "../types";
-import { usePreferredDark } from "@vueuse/core";
+import { usePreferredDark, useDebounceFn } from "@vueuse/core";
 
 export const useSettingsStore = defineStore("settings", () => {
   // 状态
@@ -45,8 +45,22 @@ export const useSettingsStore = defineStore("settings", () => {
     }
   }
 
-  // 保存设置
+  // 保存设置（防抖：避免拖动滑块时频繁写盘）
+  const debouncedSave = useDebounceFn(async () => {
+    try {
+      await invoke("cmd_save_settings", { settings: settings.value });
+    } catch (e) {
+      console.error("保存设置失败:", e);
+    }
+  }, 300);
+
+  // 保存设置（立即写入，用于切换类操作）
   async function saveSettings() {
+    await debouncedSave();
+  }
+
+  // 立即保存（应用退出/切换设置时可选调用）
+  async function saveSettingsNow() {
     try {
       await invoke("cmd_save_settings", { settings: settings.value });
     } catch (e) {
@@ -120,6 +134,7 @@ export const useSettingsStore = defineStore("settings", () => {
     // 方法
     loadSettings,
     saveSettings,
+    saveSettingsNow,
     setTheme,
     setZoomMode,
     setCustomZoom,

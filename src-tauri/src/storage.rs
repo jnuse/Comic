@@ -2,16 +2,18 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use tauri::AppHandle;
 use tauri::Manager;
 
-/// 内存缓存，避免每次操作都读写磁盘
-pub struct AppDataCache(pub Mutex<Option<AppData>>);
+/// 内存缓存，避免每次操作都读写磁盘。
+/// 内部用 Arc 便于在阻塞线程中安全持有（`AppDataCache` 可 Clone）。
+#[derive(Clone)]
+pub struct AppDataCache(pub Arc<Mutex<Option<AppData>>>);
 
 impl Default for AppDataCache {
     fn default() -> Self {
-        Self(Mutex::new(None))
+        Self(Arc::new(Mutex::new(None)))
     }
 }
 
@@ -24,6 +26,8 @@ pub struct ReadingProgress {
     pub last_image_index: usize,
     #[serde(rename = "scrollPosition")]
     pub scroll_position: f64,
+    #[serde(rename = "offsetRatio", default)]
+    pub offset_ratio: Option<f64>,
     #[serde(rename = "lastReadTime")]
     pub last_read_time: u64,
     #[serde(rename = "zoomMode", default = "default_zoom_mode")]
@@ -120,23 +124,28 @@ pub struct AppData {
     pub opened_directories: Vec<OpenedDirectory>,
 }
 
-/// 获取数据目录（程序同目录）
+/// 获取数据目录（用户配置目录，确保可写）
 fn get_data_dir(app: &AppHandle) -> PathBuf {
     app.path()
-        .resource_dir()
-        .expect("无法获取程序目录")
+        .app_config_dir()
+        .expect("无法获取应用配置目录")
 }
 
-/// 旧版本数据目录（app_data_dir）
+/// 旧版本数据目录（resource_dir，用于迁移）
 fn get_legacy_data_dir(app: &AppHandle) -> PathBuf {
     app.path()
-        .app_data_dir()
-        .expect("无法获取旧版应用数据目录")
+        .resource_dir()
+        .expect("无法获取旧版程序目录")
 }
 
 /// 获取数据文件路径
 fn get_data_file_path(app: &AppHandle) -> PathBuf {
     get_data_dir(app).join("comic_data.json")
+}
+
+/// 进度独立文件（写盘频繁，避免重写设置/书签/目录）
+fn get_progress_file_path(app: &AppHandle) -> PathBuf {
+    get_data_dir(app).join("comic_progress.json")
 }
 
 /// 获取旧版数据文件路径
@@ -222,17 +231,45 @@ pub fn save_app_data(app: &AppHandle, cache: &AppDataCache, data: &AppData) -> R
     atomic_write(&file_path, &content)
 }
 
-/// 保存阅读进度
-pub fn save_progress(app: &AppHandle, cache: &AppDataCache, progress: ReadingProgress) -> Result<(), String> {
-    let mut data = load_app_data(app, cache)?;
-    data.progress.insert(progress.comic_path.clone(), progress);
-    save_app_data(app, cache, &data)
+/// 读取进度文件（不存在则返回空）
+fn read_progress_file(app: &AppHandle) -> Result<HashMap<String, ReadingProgress>, String> {
+    let file_path = get_progress_file_path(app);
+    if !file_path.exists() {
+        return Ok(HashMap::new());
+    }
+    let content = fs::read_to_string(&file_path)
+        .map_err(|e| format!("无法读取进度文件: {}", e))?;
+    serde_json::from_str(&content).map_err(|e| format!("无法解析进度: {}", e))
+}
+
+/// 原子写入进度文件
+fn write_progress_file(app: &AppHandle, progress: &HashMap<String, ReadingProgress>) -> Result<(), String> {
+    ensure_data_dir(app)?;
+    let content = serde_json::to_string_pretty(progress)
+        .map_err(|e| format!("无法序列化进度: {}", e))?;
+    atomic_write(&get_progress_file_path(app), &content)
+}
+
+/// 保存阅读进度（写入独立文件）
+pub fn save_progress(app: &AppHandle, _cache: &AppDataCache, progress: ReadingProgress) -> Result<(), String> {
+    let mut map = read_progress_file(app)?;
+    map.insert(progress.comic_path.clone(), progress);
+    write_progress_file(app, &map)
 }
 
 /// 获取阅读进度
 pub fn get_progress(app: &AppHandle, cache: &AppDataCache, comic_path: &str) -> Result<Option<ReadingProgress>, String> {
-    let data = load_app_data(app, cache)?;
-    Ok(data.progress.get(comic_path).cloned())
+    // 优先读独立进度文件，若为空则回退旧版合并文件
+    let mut map = read_progress_file(app)?;
+    if map.is_empty() {
+        let data = load_app_data(app, cache)?;
+        if !data.progress.is_empty() {
+            // 迁移到独立文件
+            let _ = write_progress_file(app, &data.progress);
+            map = data.progress;
+        }
+    }
+    Ok(map.get(comic_path).cloned())
 }
 
 /// 添加书签

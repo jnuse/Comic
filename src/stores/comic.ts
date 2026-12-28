@@ -1,7 +1,7 @@
 import { defineStore } from "pinia";
 import { ref, computed } from "vue";
 import { invoke } from "@tauri-apps/api/core";
-import type { FileNode, ComicInfo, ImageInfo, ZipImageInfo, OpenedDirectory } from "../types";
+import type { FileNode, ComicInfo, ImageInfo, ZipImageInfo, DirectoryImageInfo, OpenedDirectory } from "../types";
 
 const isDev = import.meta.env.DEV;
 
@@ -12,14 +12,19 @@ export const useComicStore = defineStore("comic", () => {
   const isLoading = ref(false);
   const loadingProgress = ref(0);
   const error = ref<string | null>(null);
-  const imageLoadingStates = ref<Record<number, boolean>>({});  // 追踪图片加载状态
+  // 已加载图片的 URL（响应式，供 UI 读取）。唯一所有权：Blob URL 只由本 store 创建与释放
+  const loadedImages = ref<Record<number, string>>({});
+  // 正在加载中的请求（去重，避免同一 index 重复建立 IPC）
+  const imageLoadPromises = new Map<number, Promise<string>>();
+  // 标记已淘汰的索引，阻止旧加载任务写回缓存
+  const evictedKeys = new Set<number>();
 
   // 计算属性
   const hasComic = computed(() => currentComic.value !== null);
   const imageCount = computed(() => currentComic.value?.imageCount ?? 0);
 
   // 扫描目录（降低默认深度以优化性能）
-  async function scanDirectory(path: string, maxDepth: number = 5) {
+  async function scanDirectory(path: string, maxDepth: number = 5, persist: boolean = true) {
     isLoading.value = true;
     error.value = null;
 
@@ -39,8 +44,10 @@ export const useComicStore = defineStore("comic", () => {
         fileTrees.value.push(tree);
       }
       
-      // 保存到持久化存储
-      await saveOpenedDirectory(path);
+      // 仅保存到持久化存储（opt-out 用于启动恢复时不刷新 openedAt）
+      if (persist) {
+        await saveOpenedDirectory(path);
+      }
       
       return tree;
     } catch (e) {
@@ -48,6 +55,24 @@ export const useComicStore = defineStore("comic", () => {
       throw e;
     } finally {
       isLoading.value = false;
+    }
+  }
+
+  // 按需扫描子目录（展开时调用），就地替换对应节点的 children
+  async function loadChildren(node: FileNode, maxDepth: number = 1) {
+    if (!node.isDirectory) return;
+    // 已有子节点则不重复扫描
+    if (node.children && node.children.length > 0) return;
+
+    try {
+      const subtree = await invoke<FileNode>("cmd_scan_directory", {
+        path: node.path,
+        maxDepth,
+      });
+      node.children = subtree.children ?? [];
+    } catch (e) {
+      console.error(`扫描子目录失败: ${node.path}`, e);
+      node.children = [];
     }
   }
 
@@ -88,7 +113,8 @@ export const useComicStore = defineStore("comic", () => {
       // 按打开时间倒序加载
       for (const dir of directories) {
         try {
-          await scanDirectory(dir.path);
+          // 启动恢复时只扫一层，子目录在展开时按需加载
+          await scanDirectory(dir.path, 1, false);
         } catch (e) {
           console.error(`加载目录 ${dir.path} 失败:`, e);
           // 如果加载失败，从持久化存储中移除
@@ -107,38 +133,23 @@ export const useComicStore = defineStore("comic", () => {
     error.value = null;
 
     try {
-      const imagePaths = await invoke<string[]>("cmd_get_directory_images", {
+      const infos = await invoke<DirectoryImageInfo[]>("cmd_get_directory_images_with_dimensions", {
         path,
       });
 
-      const images: ImageInfo[] = imagePaths.map((imgPath, index) => ({
+      const images: ImageInfo[] = infos.map((info, index) => ({
         index,
         name:
-          imgPath.split("/").pop() ||
-          imgPath.split("\\").pop() ||
+          info.path.split("/").pop() ||
+          info.path.split("\\").pop() ||
           `image_${index}`,
-        path: imgPath,
+        path: info.path,
+        width: info.width ?? 800,
+        height: info.height ?? 1200,
       }));
 
-      // 批量获取图片尺寸
-      if (isDev) console.log('[漫画加载] 开始获取图片尺寸...');
-      const dimensionsPromises = images.map(async (img) => {
-        try {
-          const [width, height] = await invoke<[number, number]>("cmd_get_image_dimensions", {
-            path: img.path,
-          });
-          img.width = width;
-          img.height = height;
-        } catch (e) {
-          console.warn(`获取图片 ${img.path} 尺寸失败:`, e);
-          // 使用默认尺寸
-          img.width = 800;
-          img.height = 1200;
-        }
-      });
-      
-      await Promise.all(dimensionsPromises);
-      if (isDev) console.log('[漫画加载] 图片尺寸获取完成');
+      // 覆盖前释放旧漫画的 Blob URL，避免泄漏
+      releaseCurrentComic();
 
       currentComic.value = {
         path,
@@ -172,28 +183,12 @@ export const useComicStore = defineStore("comic", () => {
         index,
         name: img.name,
         path: img.path,
+        width: img.width ?? 800,
+        height: img.height ?? 1200,
       }));
 
-      // 批量获取图片尺寸
-      if (isDev) console.log('[漫画加载] 开始获取 ZIP 图片尺寸...');
-      const dimensionsPromises = images.map(async (img) => {
-        try {
-          const [width, height] = await invoke<[number, number]>("cmd_get_zip_image_dimensions", {
-            zipPath: path,
-            imagePath: img.path,
-          });
-          img.width = width;
-          img.height = height;
-        } catch (e) {
-          console.warn(`获取 ZIP 图片 ${img.path} 尺寸失败:`, e);
-          // 使用默认尺寸
-          img.width = 800;
-          img.height = 1200;
-        }
-      });
-      
-      await Promise.all(dimensionsPromises);
-      if (isDev) console.log('[漫画加载] ZIP 图片尺寸获取完成');
+      // 覆盖前释放旧漫画的 Blob URL，避免泄漏
+      releaseCurrentComic();
 
       currentComic.value = {
         path,
@@ -222,10 +217,11 @@ export const useComicStore = defineStore("comic", () => {
   }
 
   // 加载图片（使用 Blob URL 优化内存）
+  // 唯一所有权：Blob URL 只在本 store 创建、缓存与释放
   async function loadImage(index: number): Promise<string> {
     const startTime = isDev ? performance.now() : 0;
     if (isDev) console.log(`[性能-Store] 开始加载图片 ${index}`);
-    
+
     if (!currentComic.value) {
       throw new Error("没有打开的漫画");
     }
@@ -235,95 +231,59 @@ export const useComicStore = defineStore("comic", () => {
       throw new Error(`图片索引越界: ${index}`);
     }
 
-    // 如果已经加载过，直接返回
-    if (image.data) {
+    // 已经加载过
+    if (loadedImages.value[index]) {
       if (isDev) console.log(`[性能-Store] 图片 ${index} 已缓存，直接返回`);
-      return image.data;
+      return loadedImages.value[index];
     }
 
-    // 如果正在加载中，等待加载完成
-    if (imageLoadingStates.value[index]) {
-      if (isDev) console.log(`[性能-Store] 图片 ${index} 正在加载中，等待...`);
-      // 轮询等待加载完成
-      return new Promise((resolve, reject) => {
-        const checkInterval = setInterval(() => {
-          if (!imageLoadingStates.value[index]) {
-            clearInterval(checkInterval);
-            if (image.data) {
-              resolve(image.data);
-            } else {
-              reject(new Error(`图片 ${index} 加载失败`));
-            }
-          }
-        }, 50);
-        
-        // 超时保护（10秒）
-        setTimeout(() => {
-          clearInterval(checkInterval);
-          reject(new Error(`图片 ${index} 加载超时`));
-        }, 10000);
-      });
+    // 正在加载中：复用同一个 promise，避免重复 IPC
+    const pending = imageLoadPromises.get(index);
+    if (pending) {
+      if (isDev) console.log(`[性能-Store] 图片 ${index} 正在加载中，复用 Promise`);
+      return pending;
     }
 
-    imageLoadingStates.value[index] = true;  // 标记为加载中
+    const task = (async (): Promise<string> => {
+      try {
+        let bytes: number[];
+        if (currentComic.value?.isZip) {
+          bytes = await invoke<number[]>("cmd_read_zip_image_bytes", {
+            zipPath: currentComic.value.path,
+            imagePath: image.path,
+          });
+        } else {
+          bytes = await invoke<number[]>("cmd_read_image_bytes", {
+            path: image.path,
+          });
+        }
 
-    try {
-      let blobUrl: string;
-
-      if (currentComic.value.isZip) {
-        // 从 ZIP 读取二进制数据
-        const invokeStart = isDev ? performance.now() : 0;
-        const bytes = await invoke<number[]>("cmd_read_zip_image_bytes", {
-          zipPath: currentComic.value.path,
-          imagePath: image.path,
-        });
-        const invokeEnd = isDev ? performance.now() : 0;
-        if (isDev) console.log(`[性能-Store] 图片 ${index} Rust读取耗时: ${(invokeEnd - invokeStart).toFixed(2)}ms, 大小: ${(bytes.length / 1024 / 1024).toFixed(2)}MB`);
-        
-        // 创建 Blob 和 URL
-        const blobStart = isDev ? performance.now() : 0;
         const blob = new Blob([new Uint8Array(bytes)], { type: getMimeType(image.path) });
-        blobUrl = URL.createObjectURL(blob);
-        const blobEnd = isDev ? performance.now() : 0;
-        if (isDev) console.log(`[性能-Store] 图片 ${index} Blob创建耗时: ${(blobEnd - blobStart).toFixed(2)}ms`);
-      } else {
-        // 从文件读取二进制数据
-        const invokeStart = isDev ? performance.now() : 0;
-        const bytes = await invoke<number[]>("cmd_read_image_bytes", {
-          path: image.path,
-        });
-        const invokeEnd = isDev ? performance.now() : 0;
-        if (isDev) console.log(`[性能-Store] 图片 ${index} Rust读取耗时: ${(invokeEnd - invokeStart).toFixed(2)}ms, 大小: ${(bytes.length / 1024 / 1024).toFixed(2)}MB`);
-        
-        // 创建 Blob 和 URL
-        const blobStart = isDev ? performance.now() : 0;
-        const blob = new Blob([new Uint8Array(bytes)], { type: getMimeType(image.path) });
-        blobUrl = URL.createObjectURL(blob);
-        const blobEnd = isDev ? performance.now() : 0;
-        if (isDev) console.log(`[性能-Store] 图片 ${index} Blob创建耗时: ${(blobEnd - blobStart).toFixed(2)}ms`);
-      }
+        const blobUrl = URL.createObjectURL(blob);
 
-      // 再次检查是否已被取消（防止竞态条件）
-      if (!imageLoadingStates.value[index]) {
-        // 已被取消，释放刚创建的 Blob URL
-        URL.revokeObjectURL(blobUrl);
-        throw new Error(`图片 ${index} 加载已取消`);
-      }
+        // 加载期间漫画已被切换或图片被淘汰：丢弃结果，避免泄漏 URL
+        if (currentComic.value?.images[index] !== image || evictedKeys.has(index)) {
+          URL.revokeObjectURL(blobUrl);
+          throw new Error(`图片 ${index} 加载已取消`);
+        }
 
-      // 缓存 Blob URL
-      currentComic.value.images[index].data = blobUrl;
+        image.data = blobUrl; // 保留 ImageInfo.data 兼容旧代码
+        loadedImages.value[index] = blobUrl;
 
-      if (isDev) {
-        const totalTime = performance.now() - startTime;
-        console.log(`[性能-Store] 图片 ${index} 总耗时: ${totalTime.toFixed(2)}ms`);
+        if (isDev) {
+          const totalTime = performance.now() - startTime;
+          console.log(`[性能-Store] 图片 ${index} 总耗时: ${totalTime.toFixed(2)}ms`);
+        }
+        return blobUrl;
+      } catch (e) {
+        throw new Error(`加载图片失败: ${e}`);
+      } finally {
+        imageLoadPromises.delete(index);
       }
-      
-      return blobUrl;
-    } catch (e) {
-      throw new Error(`加载图片失败: ${e}`);
-    } finally {
-      delete imageLoadingStates.value[index];  // 清除加载状态
-    }
+    })();
+
+    imageLoadPromises.set(index, task);
+    return task;
   }
 
   // 获取 MIME 类型
@@ -360,7 +320,7 @@ export const useComicStore = defineStore("comic", () => {
       i < startIndex + count && i < currentComic.value.imageCount;
       i++
     ) {
-      if (!currentComic.value.images[i].data) {
+      if (!loadedImages.value[i]) {
         tasks.push(
           loadImage(i)
             .then(() => {})
@@ -376,38 +336,39 @@ export const useComicStore = defineStore("comic", () => {
 
   // 释放指定图片的缓存数据（包括释放 Blob URL）
   function evictImage(index: number) {
-    if (!currentComic.value) {
-      return;
-    }
-    
-    // 如果正在加载，取消加载
-    if (imageLoadingStates.value[index]) {
-      delete imageLoadingStates.value[index];
-    }
-    
-    const image = currentComic.value.images[index];
-    if (image && image.data) {
-      // 如果是 Blob URL，需要释放
-      if (image.data.startsWith('blob:')) {
-        URL.revokeObjectURL(image.data);
+    // 标记淘汰，阻止进行中的同索引加载写回缓存
+    evictedKeys.add(index);
+
+    const url = loadedImages.value[index];
+    if (url) {
+      if (url.startsWith("blob:")) {
+        URL.revokeObjectURL(url);
       }
-      image.data = undefined;
+      delete loadedImages.value[index];
+      if (currentComic.value?.images[index]) {
+        currentComic.value.images[index].data = undefined;
+      }
     }
+  }
+
+  // 释放当前漫画的 Blob 资源（不改变 currentComic，用于覆盖前清理）
+  function releaseCurrentComic() {
+    if (currentComic.value) {
+      currentComic.value.images.forEach((img) => {
+        if (img.data && img.data.startsWith("blob:")) {
+          URL.revokeObjectURL(img.data);
+        }
+        img.data = undefined;
+      });
+    }
+    imageLoadPromises.clear();
+    loadedImages.value = {};
+    evictedKeys.clear();
   }
 
   // 清除当前漫画（释放所有 Blob URL）
   function clearComic() {
-    // 取消所有正在加载的图片
-    imageLoadingStates.value = {};
-    
-    if (currentComic.value) {
-      // 释放所有 Blob URL
-      currentComic.value.images.forEach((img) => {
-        if (img.data && img.data.startsWith('blob:')) {
-          URL.revokeObjectURL(img.data);
-        }
-      });
-    }
+    releaseCurrentComic();
     currentComic.value = null;
     loadingProgress.value = 0;
     error.value = null;
@@ -415,17 +376,7 @@ export const useComicStore = defineStore("comic", () => {
 
   // 清除所有状态（释放所有 Blob URL）
   function clearAll() {
-    // 取消所有正在加载的图片
-    imageLoadingStates.value = {};
-    
-    if (currentComic.value) {
-      // 释放所有 Blob URL
-      currentComic.value.images.forEach((img) => {
-        if (img.data && img.data.startsWith('blob:')) {
-          URL.revokeObjectURL(img.data);
-        }
-      });
-    }
+    releaseCurrentComic();
     fileTrees.value = [];
     currentComic.value = null;
     isLoading.value = false;
@@ -440,11 +391,13 @@ export const useComicStore = defineStore("comic", () => {
     isLoading,
     loadingProgress,
     error,
+    loadedImages,
     // 计算属性
     hasComic,
     imageCount,
     // 方法
     scanDirectory,
+    loadChildren,
     removeFileTree,
     loadSavedDirectories,
     openComicFromFolder,

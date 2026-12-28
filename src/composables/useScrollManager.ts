@@ -1,78 +1,142 @@
-import { ref, nextTick } from 'vue';
+import { ref, nextTick, toValue } from 'vue';
+import type { MaybeRefOrGetter } from 'vue';
 import { useDebounceFn } from '@vueuse/core';
 import { useProgressStore } from '../stores';
 import type { ZoomMode } from '../types';
 
-export function useScrollManager(comicPath: string) {
+export function useScrollManager(comicPath: MaybeRefOrGetter<string>) {
     const progressStore = useProgressStore();
-    
+
     const viewerRef = ref<HTMLElement | null>(null);
-    const imageRefs = ref<Map<number, HTMLElement>>(new Map());
+    const imageRefs = new Map<number, HTMLElement>();
     const currentImageIndex = ref(0);
     const scrollPosition = ref(0);
     const isZooming = ref(false);
-    
-    // 设置图片引用
-    function setImageRef(index: number, el: HTMLElement | null) {
-        if (el) {
-            imageRefs.value.set(index, el);
-        } else {
-            imageRefs.value.delete(index);
-        }
+
+    // IntersectionObserver：避免每次滚动全量 getBoundingClientRect
+    let observer: IntersectionObserver | null = null;
+    const visibleRatios = new Map<number, number>();
+
+    function ensureObserver() {
+        if (observer || typeof IntersectionObserver === 'undefined') return;
+        observer = new IntersectionObserver(
+            (entries) => {
+                if (isZooming.value) return;
+                for (const entry of entries) {
+                    const index = Number((entry.target as HTMLElement).dataset.index);
+                    if (Number.isNaN(index)) continue;
+                    visibleRatios.set(index, entry.intersectionRatio);
+                }
+                pickMostVisible();
+            },
+            { root: viewerRef.value, threshold: [0, 0.25, 0.5, 0.75, 1] },
+        );
     }
-    
-    // 更新当前图片索引（基于视口中心）
-    function updateCurrentImageIndex() {
-        if (!viewerRef.value || isZooming.value) return;
-        
-        const container = viewerRef.value;
-        const viewportCenter = container.scrollTop + container.clientHeight / 2;
-        
-        let closestIndex = 0;
-        let minDistance = Infinity;
-        
-        imageRefs.value.forEach((el, index) => {
-            const rect = el.getBoundingClientRect();
-            const containerRect = container.getBoundingClientRect();
-            const imageCenter = rect.top - containerRect.top + rect.height / 2 + container.scrollTop;
-            const distance = Math.abs(imageCenter - viewportCenter);
-            
-            if (distance < minDistance) {
-                minDistance = distance;
-                closestIndex = index;
+
+    // 选可见比例最高的图片作为当前页
+    function pickMostVisible(): number | null {
+        let bestIndex = -1;
+        let bestRatio = 0;
+        visibleRatios.forEach((ratio, index) => {
+            if (ratio > bestRatio) {
+                bestRatio = ratio;
+                bestIndex = index;
             }
         });
-        
-        if (closestIndex !== currentImageIndex.value) {
-            currentImageIndex.value = closestIndex;
-            return closestIndex;
+        if (bestIndex >= 0 && bestIndex !== currentImageIndex.value) {
+            currentImageIndex.value = bestIndex;
+            return bestIndex;
         }
-        
         return null;
     }
-    
+
+    // 设置图片引用
+    function setImageRef(index: number, el: HTMLElement | null) {
+        const prev = imageRefs.get(index);
+        if (prev && observer) observer.unobserve(prev);
+
+        if (el) {
+            imageRefs.set(index, el);
+            ensureObserver();
+            observer?.observe(el);
+        } else {
+            imageRefs.delete(index);
+            visibleRatios.delete(index);
+        }
+    }
+
+    // 取当前漫画路径（每次调用时读取，避免捕获旧值）
+    function currentComicPath(): string {
+        return toValue(comicPath);
+    }
+
+    // 计算某个图片在滚动容器内的顶部位置与高度
+    function measureImage(index: number): { top: number; height: number } | null {
+        const container = viewerRef.value;
+        const el = imageRefs.get(index);
+        if (!container || !el) return null;
+        const containerRect = container.getBoundingClientRect();
+        const rect = el.getBoundingClientRect();
+        return {
+            top: rect.top - containerRect.top + container.scrollTop,
+            height: rect.height,
+        };
+    }
+
+    // 更新当前图片索引（IntersectionObserver 已维护，变动时返回新索引）
+    function updateCurrentImageIndex(): number | null {
+        if (isZooming.value) return null;
+        return pickMostVisible();
+    }
+
+    // 页内偏移比例（0~1），用于恢复时对布局变化更稳健
+    function computeOffsetRatio(): number | undefined {
+        const m = measureImage(currentImageIndex.value);
+        if (!m || m.height <= 0) return undefined;
+        const offset = scrollPosition.value - m.top;
+        if (offset < 0) return 0;
+        if (offset > m.height) return 1;
+        return Math.min(1, Math.max(0, offset / m.height));
+    }
+
     // 防抖保存进度
     const debouncedSaveProgress = useDebounceFn((zoomMode: ZoomMode, customZoom: number) => {
-        progressStore.saveProgress(comicPath, currentImageIndex.value, scrollPosition.value, zoomMode, customZoom);
+        progressStore.saveProgress(
+            currentComicPath(),
+            currentImageIndex.value,
+            scrollPosition.value,
+            zoomMode,
+            customZoom,
+            computeOffsetRatio(),
+        );
     }, 500);
-    
-    // 处理滚动
-    function handleScroll(zoomMode: ZoomMode, customZoom: number) {
-        if (!viewerRef.value) return;
+
+    // 处理滚动，返回当前图片索引（已变化时）以免调用方再算一次
+    function handleScroll(zoomMode: ZoomMode, customZoom: number): number | null {
+        if (!viewerRef.value) return null;
         scrollPosition.value = viewerRef.value.scrollTop;
-        updateCurrentImageIndex();
+        const changedIndex = updateCurrentImageIndex();
         debouncedSaveProgress(zoomMode, customZoom);
+        return changedIndex;
     }
-    
+
     // 滚动到指定图片
     async function scrollToImage(index: number) {
         await nextTick();
-        const el = imageRefs.value.get(index);
+        const el = imageRefs.get(index);
         if (el && viewerRef.value) {
             el.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
     }
-    
+
+    // 立即滚动到指定图片（缩放时用，无动画）
+    function scrollToImageInstant(index: number) {
+        const el = imageRefs.get(index);
+        if (el && viewerRef.value) {
+            el.scrollIntoView({ behavior: 'instant' as ScrollBehavior, block: 'start' });
+        }
+    }
+
     // 滚动到指定位置
     async function scrollToPosition(position: number) {
         await nextTick();
@@ -80,30 +144,38 @@ export function useScrollManager(comicPath: string) {
             viewerRef.value.scrollTop = position;
         }
     }
-    
+
     // 恢复阅读进度
     async function restoreProgress(onLoadImage: (index: number) => Promise<void>) {
-        const progress = await progressStore.getProgress(comicPath);
-        if (progress) {
-            currentImageIndex.value = progress.lastImageIndex;
-            
-            // 先加载目标图片
-            await onLoadImage(progress.lastImageIndex);
-            
-            // 等待 DOM 更新后滚动
-            await nextTick();
-            await scrollToPosition(progress.scrollPosition);
-            
-            return { zoomMode: progress.zoomMode, customZoom: progress.customZoom };
+        const progress = await progressStore.getProgress(currentComicPath());
+        if (!progress) return null;
+
+        currentImageIndex.value = progress.lastImageIndex;
+
+        // 先加载目标图片
+        await onLoadImage(progress.lastImageIndex);
+        await nextTick();
+
+        // 优先使用语义锚点（页内偏移比例），布局变化后仍能定位；否则退回旧像素值
+        if (progress.offsetRatio !== undefined && progress.offsetRatio !== null) {
+            const m = measureImage(progress.lastImageIndex);
+            if (m) {
+                const target = m.top + m.height * progress.offsetRatio;
+                await scrollToPosition(target);
+                scrollPosition.value = target;
+                return { zoomMode: progress.zoomMode, customZoom: progress.customZoom };
+            }
         }
-        return null;
+
+        await scrollToPosition(progress.scrollPosition);
+        scrollPosition.value = progress.scrollPosition;
+        return { zoomMode: progress.zoomMode, customZoom: progress.customZoom };
     }
-    
+
     // 上一页
     function goToPrevPage(onPageChange?: () => void) {
         if (currentImageIndex.value > 0) {
             scrollToImage(currentImageIndex.value - 1);
-            // 滚动完成后触发回调
             if (onPageChange) {
                 setTimeout(() => {
                     onPageChange();
@@ -111,12 +183,11 @@ export function useScrollManager(comicPath: string) {
             }
         }
     }
-    
+
     // 下一页
     function goToNextPage(totalImages: number, onPageChange?: () => void) {
         if (currentImageIndex.value < totalImages - 1) {
             scrollToImage(currentImageIndex.value + 1);
-            // 滚动完成后触发回调
             if (onPageChange) {
                 setTimeout(() => {
                     onPageChange();
@@ -124,18 +195,20 @@ export function useScrollManager(comicPath: string) {
             }
         }
     }
-    
+
     // 清理
     function clear() {
-        imageRefs.value.clear();
+        observer?.disconnect();
+        observer = null;
+        visibleRatios.clear();
+        imageRefs.clear();
         currentImageIndex.value = 0;
         scrollPosition.value = 0;
         isZooming.value = false;
     }
-    
+
     return {
         viewerRef,
-        imageRefs,
         currentImageIndex,
         scrollPosition,
         isZooming,
@@ -143,6 +216,7 @@ export function useScrollManager(comicPath: string) {
         updateCurrentImageIndex,
         handleScroll,
         scrollToImage,
+        scrollToImageInstant,
         scrollToPosition,
         restoreProgress,
         goToPrevPage,

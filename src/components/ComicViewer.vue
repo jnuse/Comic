@@ -31,6 +31,7 @@
                 :image-src="imageLoader.loadedImages.value[index]"
                 :is-bookmarked="isBookmarked(index)"
                 :aspect-ratio-style="aspectRatioStyle"
+                :zoom-mode="zoomMode"
                 @load="handleImageLoad"
                 @error="handleImageError"
             />
@@ -91,16 +92,27 @@ const emit = defineEmits<{
     (e: 'toggle-fullscreen'): void;
     (e: 'image-change', index: number): void;
     (e: 'restore-zoom', zoomMode: string, customZoom: number): void;
+    (e: 'ready'): void;
 }>();
 
 const bookmarkStore = useBookmarkStore();
 const imageLoader = useImageLoader();
-const scrollManager = useScrollManager(props.comicPath);
+const scrollManager = useScrollManager(() => props.comicPath);
 
 // 状态
 const isLoading = ref(false);
 const { viewerRef } = scrollManager;
 const scrollEndTimer = ref<number | null>(null);
+
+// 等第一张图加载完（替代轮询 setInterval）
+async function waitFirstImage(totalImages: number) {
+    if (totalImages === 0) return;
+    const timeout = new Promise<void>((resolve) => setTimeout(resolve, 5000));
+    await Promise.race([
+        imageLoader.waitForImage(0, totalImages),
+        timeout,
+    ]);
+}
 
 // 监听漫画切换
 watch(
@@ -113,28 +125,15 @@ watch(
 
             // 加载新漫画（后台异步加载，不阻塞）
             isLoading.value = true;
-            imageLoader.preloadRange(0, props.preloadCount, props.images.length);
-            
+            imageLoader.preloadRange(0, props.preloadCount, props.images.length, true);
+
             // 等待第一张图片加载完成后再隐藏加载提示
-            await new Promise(resolve => {
-                const checkInterval = setInterval(() => {
-                    if (imageLoader.loadedImages.value[0]) {
-                        clearInterval(checkInterval);
-                        resolve(null);
-                    }
-                }, 50);
-                
-                // 超时保护
-                setTimeout(() => {
-                    clearInterval(checkInterval);
-                    resolve(null);
-                }, 5000);
-            });
-            
+            await waitFirstImage(props.images.length);
             isLoading.value = false;
 
             // 恢复新漫画的进度
             await restoreProgress();
+            emit('ready');
         }
     }
 );
@@ -157,11 +156,9 @@ watch(
 
         const targetIndex = scrollManager.currentImageIndex.value;
         await nextTick();
-        
-        const el = scrollManager.imageRefs.value.get(targetIndex);
-        if (el && viewerRef.value) {
-            el.scrollIntoView({ behavior: 'instant', block: 'start' });
-        }
+
+        // 缩放后保持当前页在视口顶部
+        scrollManager.scrollToImageInstant(targetIndex);
 
         setTimeout(() => {
             scrollManager.isZooming.value = false;
@@ -271,19 +268,16 @@ async function handleJumpToPage(index: number) {
 }
 
 function handleScroll() {
-    scrollManager.handleScroll(props.zoomMode, props.customZoom);
-    
-    // 更新当前图片索引
-    const newIndex = scrollManager.updateCurrentImageIndex();
-    if (newIndex !== null && newIndex !== undefined) {
+    const newIndex = scrollManager.handleScroll(props.zoomMode, props.customZoom);
+    if (newIndex !== null) {
         emit('image-change', newIndex);
     }
-    
+
     // 清除之前的定时器
     if (scrollEndTimer.value !== null) {
         clearTimeout(scrollEndTimer.value);
     }
-    
+
     // 设置新的定时器，滚动停止 300ms 后触发懒加载
     scrollEndTimer.value = window.setTimeout(() => {
         triggerLazyLoad();
@@ -302,27 +296,12 @@ function handleImageError(index: number) {
 async function restoreProgress() {
     const result = await scrollManager.restoreProgress(
         async (index) => {
-            // 触发预加载（后台异步执行）
-            imageLoader.preloadRange(index, props.preloadCount, props.images.length);
-            
-            // 等待目标图片加载完成
-            await new Promise(resolve => {
-                const checkInterval = setInterval(() => {
-                    if (imageLoader.loadedImages.value[index]) {
-                        clearInterval(checkInterval);
-                        resolve(null);
-                    }
-                }, 50);
-                
-                // 超时保护
-                setTimeout(() => {
-                    clearInterval(checkInterval);
-                    resolve(null);
-                }, 5000);
-            });
+            // 触发预加载（后台异步执行），并等待目标图片加载完成
+            imageLoader.preloadRange(index, props.preloadCount, props.images.length, true);
+            await imageLoader.waitForImage(index, props.images.length);
         }
     );
-    
+
     if (result?.zoomMode && result.customZoom !== undefined) {
         emit('restore-zoom', result.zoomMode, result.customZoom);
     }
@@ -378,23 +357,10 @@ onMounted(async () => {
     isLoading.value = true;
 
     // 触发预加载（后台异步执行）
-    imageLoader.preloadRange(0, props.preloadCount, props.images.length);
-    
+    imageLoader.preloadRange(0, props.preloadCount, props.images.length, true);
+
     // 等待第一张图片加载完成
-    await new Promise(resolve => {
-        const checkInterval = setInterval(() => {
-            if (imageLoader.loadedImages.value[0]) {
-                clearInterval(checkInterval);
-                resolve(null);
-            }
-        }, 50);
-        
-        // 超时保护
-        setTimeout(() => {
-            clearInterval(checkInterval);
-            resolve(null);
-        }, 5000);
-    });
+    await waitFirstImage(props.images.length);
 
     isLoading.value = false;
     await restoreProgress();
@@ -405,6 +371,9 @@ onMounted(async () => {
     if (viewerRef.value) {
         viewerRef.value.addEventListener('wheel', handleWheel, { passive: false });
     }
+
+    // 进度恢复完成，通知父组件可以执行延迟跳转（如书签定位）
+    emit('ready');
 });
 
 onUnmounted(() => {
@@ -415,6 +384,11 @@ onUnmounted(() => {
         viewerRef.value.removeEventListener('wheel', handleWheel);
     }
     
+    if (scrollEndTimer.value !== null) {
+        clearTimeout(scrollEndTimer.value);
+        scrollEndTimer.value = null;
+    }
+
     imageLoader.clearAll();
 });
 
@@ -474,19 +448,8 @@ defineExpose({
     padding-bottom: 60px;
 }
 
-.zoom-fit-width :deep(.comic-image) {
-    width: 100%;
-}
-
-.zoom-fit-height :deep(.comic-image) {
-    height: 100vh;
-    width: auto;
-}
-
-.zoom-original :deep(.comic-image) {
-    width: auto;
-    max-width: none;
-}
+/* fit-width / custom / auto 的尺寸由 ComicImage 内部按比例锁定，
+   fit-height / original 的尺寸也在 ComicImage 内处理，这里不再用 :deep 覆盖。 */
 
 .progress-bar {
     position: fixed;

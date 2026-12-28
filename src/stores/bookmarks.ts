@@ -122,11 +122,13 @@ export const useProgressStore = defineStore("progress", () => {
     scrollPosition: number,
     zoomMode?: string,
     customZoom?: number,
+    offsetRatio?: number,
   ) {
     const progress: ReadingProgress = {
       comicPath,
       lastImageIndex: imageIndex,
       scrollPosition,
+      offsetRatio,
       lastReadTime: Date.now(),
       zoomMode: zoomMode as ReadingProgress['zoomMode'],
       customZoom,

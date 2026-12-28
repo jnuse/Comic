@@ -7,7 +7,7 @@ import ThemeToggle from './components/ThemeToggle.vue';
 import BookmarksPanel from './components/BookmarksPanel.vue';
 import SettingsPanel from './components/SettingsPanel.vue';
 import { useComicStore, useSettingsStore, useBookmarkStore } from './stores';
-import type { FileNode, Bookmark } from './types';
+import type { FileNode, Bookmark, ZoomMode } from './types';
 
 // Stores
 const comicStore = useComicStore();
@@ -17,6 +17,9 @@ const bookmarkStore = useBookmarkStore();
 // 状态
 const showBookmarks = ref(false);
 const showSettings = ref(false);
+const viewerRef = ref<InstanceType<typeof ComicViewer> | null>(null);
+// 待跳转的书签页码（漫画打开后由 ComicViewer 消费）
+const pendingJumpIndex = ref<number | null>(null);
 
 // 计算属性
 const settings = computed(() => settingsStore.settings);
@@ -57,6 +60,11 @@ function handleRemoveTree(path: string) {
   comicStore.removeFileTree(path);
 }
 
+// 展开目录时按需扫描子节点
+function handleNodeExpand(node: FileNode) {
+  comicStore.loadChildren(node);
+}
+
 function handleCloseReader() {
   comicStore.clearComic();
 }
@@ -82,22 +90,43 @@ function handleZoomOut() {
 }
 
 function handleRestoreZoom(zoomMode: string, customZoom: number) {
-  settingsStore.setZoomMode(zoomMode as any);
+  settingsStore.setZoomMode(zoomMode as ZoomMode);
   settingsStore.setCustomZoom(customZoom);
 }
 
-async function handleBookmarkSelect(bookmark: Bookmark) {
+function handleBookmarkSelect(bookmark: Bookmark) {
+  // 待跳转页码交给 ComicViewer（ready 后执行）
+  pendingJumpIndex.value = bookmark.imageIndex;
+
   // 如果是不同的漫画，需要先打开
-  if (!currentComic.value || currentComic.value.path !== bookmark.comicPath) {
-    // 需要找到对应的节点来确定是否是 ZIP
-    // 简单处理：通过文件扩展名判断
+  const sameComic = currentComic.value?.path === bookmark.comicPath;
+  if (!sameComic) {
     const isZip = bookmark.comicPath.toLowerCase().endsWith('.zip') ||
       bookmark.comicPath.toLowerCase().endsWith('.cbz');
 
-    await comicStore.openComic(bookmark.comicPath, bookmark.comicName, isZip);
+    comicStore.openComic(bookmark.comicPath, bookmark.comicName, isZip).catch((e) => {
+      console.error('打开书签漫画失败:', e);
+    });
+  } else {
+    // 同一本漫画：直接定位（若正在恢复中，ready 会再触发错误，直接用当前状态也行）
+    applyPendingJump();
   }
 
   showBookmarks.value = false;
+}
+
+// 把待跳转页码交给当前 ComicViewer
+function applyPendingJump() {
+  if (pendingJumpIndex.value === null) return;
+  const target = pendingJumpIndex.value;
+  pendingJumpIndex.value = null;
+
+  viewerRef.value?.scrollToImage(target);
+}
+
+// 处理 ready 事件：漫画就绪后再应用待跳转页码
+function handleViewerReady() {
+  applyPendingJump();
 }
 
 // 初始化
@@ -114,32 +143,10 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="app" :class="{ dark: settingsStore.isDark }">
-    <!-- 全屏阅读模式 -->
-    <div v-if="isFullscreen && hasComic && currentComic" class="fullscreen-reader">
-      <ComicViewer 
-        :images="currentComic.images" 
-        :comic-path="currentComic.path" 
-        :comic-name="currentComic.name"
-        :zoom-mode="settings.zoomMode" 
-        :custom-zoom="settings.customZoom" 
-        :preload-count="settings.preloadCount"
-        :aspect-ratio="settings.aspectRatio"
-        :custom-aspect-width="settings.customAspectWidth"
-        :custom-aspect-height="settings.customAspectHeight"
-        :is-fullscreen="true"
-        @close="handleCloseReader" 
-        @zoom-in="handleZoomIn" 
-        @zoom-out="handleZoomOut"
-        @toggle-fullscreen="toggleFullscreen"
-        @restore-zoom="handleRestoreZoom"
-      />
-    </div>
-
-    <!-- 主界面（嵌入式阅读模式） -->
-    <div v-else class="home-view">
-      <!-- 侧边栏 -->
-      <aside class="sidebar">
+  <div class="app" :class="{ dark: settingsStore.isDark, 'is-fullscreen': isFullscreen && hasComic }">
+    <div class="home-view">
+      <!-- 侧边栏（全屏时隐藏） -->
+      <aside v-show="!isFullscreen || !hasComic" class="sidebar">
         <div class="sidebar-header">
           <h1 class="app-title">📖 Comic Reader</h1>
           <div class="header-actions">
@@ -162,6 +169,7 @@ onMounted(async () => {
             :trees="fileTrees"
             :current-comic-path="currentComic?.path"
             @select="handleNodeSelect"
+            @expand="handleNodeExpand"
             @remove="handleRemoveTree"
           />
         </div>
@@ -169,24 +177,28 @@ onMounted(async () => {
 
       <!-- 主内容区 -->
       <main class="main-content">
-        <!-- 有漫画时显示阅读器 -->
+        <!-- 有漫画时显示阅读器（全屏只改布局，不卸载组件） -->
         <div v-if="hasComic && currentComic" class="embedded-reader">
-          <ComicViewer 
-            :images="currentComic.images" 
-            :comic-path="currentComic.path" 
+          <ComicViewer
+            ref="viewerRef"
+            :key="currentComic.path"
+            :images="currentComic.images"
+            :comic-path="currentComic.path"
             :comic-name="currentComic.name"
-            :zoom-mode="settings.zoomMode" 
-            :custom-zoom="settings.customZoom" 
+            :zoom-mode="settings.zoomMode"
+            :custom-zoom="settings.customZoom"
             :preload-count="settings.preloadCount"
             :aspect-ratio="settings.aspectRatio"
             :custom-aspect-width="settings.customAspectWidth"
             :custom-aspect-height="settings.customAspectHeight"
-            :is-fullscreen="false"
-            @close="handleCloseReader" 
-            @zoom-in="handleZoomIn" 
+            :is-fullscreen="isFullscreen"
+            @close="handleCloseReader"
+            @zoom-in="handleZoomIn"
             @zoom-out="handleZoomOut"
             @toggle-fullscreen="toggleFullscreen"
             @restore-zoom="handleRestoreZoom"
+            @image-change="applyPendingJump"
+            @ready="handleViewerReady"
           />
         </div>
 
@@ -384,15 +396,17 @@ body {
   overflow: hidden;
 }
 
-/* 全屏阅读器 */
-.fullscreen-reader {
+/* 全屏阅读：同一组件仅切换布局，不卸载 */
+.app.is-fullscreen .home-view {
   position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  inset: 0;
   z-index: 1000;
   background-color: var(--viewer-bg);
+}
+
+.app.is-fullscreen .main-content {
+  width: 100%;
+  height: 100%;
 }
 
 .empty-state,

@@ -1,12 +1,11 @@
 {
   "name": "Tauri Vue Development",
-  "image": "mcr.microsoft.com/devcontainers/typescript-node:1-20-bookworm",
+  "image": "mcr.microsoft.com/devcontainers/typescript-node:5.2.7-26-bookworm",
 
   "features": {
     "ghcr.io/devcontainers/features/rust:1": {
       "version": "latest",
-      "profile": "minimal",
-      "targets": "x86_64-pc-windows-msvc"
+      "profile": "minimal"
     }
   },
 
@@ -17,12 +16,11 @@
         "rust-lang.rust-analyzer",
         "vadimcn.vscode-lldb",
         "Vue.volar",
-        "Vue.vscode-typescript-vue-plugin",
         "dbaeumer.vscode-eslint",
         "esbenp.prettier-vscode"
       ],
       "settings": {
-        "rust-analyzer.checkOnSave.command": "clippy",
+        "rust-analyzer.checkOnSave.command": "check",
         "editor.formatOnSave": true,
         "editor.defaultFormatter": "esbenp.prettier-vscode",
         "[vue]": {
@@ -35,7 +33,18 @@
     }
   },
 
-  "postCreateCommand": "sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev build-essential curl wget file libssl-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev xdg-utils && npm install",
+  // 仅在容器首次创建时执行（Codespaces prebuild 会缓存这一层）
+  "onCreateCommand": "sudo apt-get update && sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev build-essential file libssl-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev xdg-utils && sudo rm -rf /var/lib/apt/lists/*",
+
+  // 依赖锁文件变化时执行，prebuild 可缓存 node_modules
+  "updateContentCommand": "npm ci",
+
+  "containerEnv": {
+    "CARGO_INCREMENTAL": "1",
+    "CARGO_NET_GIT_FETCH_WITH_CLI": "true",
+    // 固化 target 目录，避免工作区内的大目录被环境清理后导致全量重编
+    "CARGO_TARGET_DIR": "/usr/local/cargo/target"
+  },
 
   "forwardPorts": [1420],
 

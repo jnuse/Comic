@@ -13,7 +13,11 @@
             @contextmenu.prevent="handleContextMenu">
             <!-- 展开/折叠图标 -->
             <span v-if="node.isDirectory && node.children && node.children.length > 0" class="expand-icon"
-                @click.stop="$emit('toggle', node.path)">
+                @click.stop="$emit('toggle', node)">
+                {{ isExpanded ? '▼' : '▶' }}
+            </span>
+            <span v-else-if="node.isDirectory" class="expand-icon"
+                @click.stop="$emit('toggle', node)">
                 {{ isExpanded ? '▼' : '▶' }}
             </span>
             <span v-else class="expand-icon-placeholder"></span>
@@ -72,7 +76,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-    (e: 'toggle', path: string): void;
+    (e: 'toggle', node: FileNode): void;
     (e: 'select', node: FileNode): void;
     (e: 'remove', path: string): void;
 }>();
@@ -90,14 +94,17 @@ const isTopLevelDirectory = computed(() => {
 function handleClick() {
     // 关闭右键菜单
     showContextMenu.value = false;
-    
-    if (props.node.isComic) {
+
+    // 目录节点：既可展开，也允许同时是漫画时打开
+    if (props.node.isDirectory) {
+        emit('toggle', props.node);
+        if (props.node.isComic) {
+            emit('select', props.node);
+        }
+    } else if (props.node.isComic) {
         emit('select', props.node);
-    } else if (props.node.isDirectory) {
-        emit('toggle', props.node.path);
     }
 }
-
 function handleContextMenu(event: MouseEvent) {
     // 只有顶层目录节点才显示右键菜单
     if (!isTopLevelDirectory.value) {

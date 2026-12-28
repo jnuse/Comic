@@ -9,12 +9,21 @@ export interface FileNode {
   children?: FileNode[];
 }
 
+// 目录图片信息（打开漫画时一次性返回路径与尺寸）
+export interface DirectoryImageInfo {
+  path: string;
+  width?: number | null;
+  height?: number | null;
+}
+
 // ZIP 图片信息
 export interface ZipImageInfo {
   index: number;
   name: string;
   path: string;
   size: number;
+  width?: number | null;
+  height?: number | null;
 }
 
 // 图片信息
@@ -25,16 +34,6 @@ export interface ImageInfo {
   width?: number;
   height?: number;
   data?: string;
-}
-
-// 图片块（用于大图分块）
-export interface ImageChunk {
-  index: number;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  data: string;
 }
 
 // 漫画信息
@@ -51,6 +50,7 @@ export interface ReadingProgress {
   comicPath: string;
   lastImageIndex: number;
   scrollPosition: number;
+  offsetRatio?: number; // 页内偏移比例（0-1），比像素更稳定
   lastReadTime: number;
   zoomMode?: ZoomMode;
   customZoom?: number;
@@ -116,7 +116,7 @@ export const defaultSettings: Settings = {
   theme: "system",
   zoomMode: "fit-width",
   customZoom: 100,
-  preloadCount: 10,
+  preloadCount: 3,
   readerMode: "embedded",
   aspectRatio: "auto",
   customAspectWidth: 3,

@@ -29,6 +29,7 @@ const props = defineProps<{
 const emit = defineEmits<{
     (e: 'select', node: FileNode): void;
     (e: 'remove', path: string): void;
+    (e: 'expand', node: FileNode): void;
 }>();
 
 const expandedPaths = ref<Set<string>>(new Set(['__root__']));
@@ -40,8 +41,8 @@ function sortNodes(nodes: FileNode[]): FileNode[] {
         if (a.isDirectory && !b.isDirectory) return -1;
         if (!a.isDirectory && b.isDirectory) return 1;
         
-        // 同类型按名称字母排序（不区分大小写）
-        return a.name.localeCompare(b.name, 'zh-CN', { sensitivity: 'base' });
+        // 同类型按名称排序（不区分大小写，数字按数值排序，避免 10 排在 2 前面）
+        return a.name.localeCompare(b.name, 'zh-CN', { sensitivity: 'base', numeric: true });
     }).map(node => {
         // 递归排序子节点
         if (node.children && node.children.length > 0) {
@@ -92,14 +93,16 @@ watch(
     { immediate: true }
 );
 
-function toggleExpand(path: string) {
+function toggleExpand(node: FileNode) {
     // 虚拟根节点不允许折叠
-    if (path === '__root__') return;
-    
-    if (expandedPaths.value.has(path)) {
-        expandedPaths.value.delete(path);
+    if (node.path === '__root__') return;
+
+    if (expandedPaths.value.has(node.path)) {
+        expandedPaths.value.delete(node.path);
     } else {
-        expandedPaths.value.add(path);
+        expandedPaths.value.add(node.path);
+        // 首次展开时按需扫描子目录
+        emit('expand', node);
     }
 }
 
